@@ -6,12 +6,14 @@ import '../engine/kinematics.dart';
 import '../fx/journey_event.dart';
 import 'layer_role.dart';
 import 'layer_spec.dart';
+import 'subscene.dart';
 
 /// 一个路段（如"成都平原"）。
 ///
 /// 每段包含完整 4 层。段与段之间由播放器做交叉淡化过渡。
 @immutable
-class Segment {
+class Segment implements SegmentLike {
+  @override
   final String id; // "cp01"
   final String name; // "成都平原"
 
@@ -34,6 +36,14 @@ class Segment {
   /// 且可与地理对应（高原多隧道，平原多会车）。
   final List<JourneyEvent> events;
 
+  /// 子场景节点（G13 / G14）：每段 3 个地貌节点，仅用于文案与路线进度
+  ///
+  /// 缺省为空（兼容旧线路与测试）；不改动事件时间。
+  final List<SubsceneNode> subscenes;
+
+  @override
+  List<SubsceneNode> get subsceneNodes => subscenes;
+
   const Segment({
     required this.id,
     required this.name,
@@ -42,6 +52,7 @@ class Segment {
     required this.layers,
     this.narration,
     this.events = const [],
+    this.subscenes = const [],
   });
 
   /// 路段总时长（秒）——事件时间轴的基准
@@ -55,6 +66,20 @@ class Segment {
 
   /// 四层是否齐全
   bool get isComplete => kDrawOrder.every(layers.containsKey);
+
+  /// 指定段内秒数所处的子场景节点下标（无节点或越界返回 -1）
+  int subsceneIndexAt(double localSeconds) {
+    for (var i = 0; i < subscenes.length; i++) {
+      if (subscenes[i].contains(localSeconds)) return i;
+    }
+    return -1;
+  }
+
+  /// 指定段内秒数所处的子场景节点（无则返回 null）
+  SubsceneNode? subsceneAt(double localSeconds) {
+    final i = subsceneIndexAt(localSeconds);
+    return i >= 0 ? subscenes[i] : null;
+  }
 
   /// 校验本段。返回问题列表（空 = 通过）。
   List<String> validate() {
@@ -82,6 +107,25 @@ class Segment {
     // 事件校验：位置越界或过渡过长会破坏观感
     for (final e in events) {
       issues.addAll(e.validate().map((s) => '路段 $id 事件：$s'));
+    }
+
+    // 子场景节点校验：时间范围为段内时间，按顺序首尾相接且覆盖整段
+    for (var i = 0; i < subscenes.length; i++) {
+      issues.addAll(
+        subscenes[i].validate(durationSeconds).map((s) => '路段 $id：$s'),
+      );
+      if (i == 0 && (subscenes[i].startSeconds - 0).abs() > 1e-6) {
+        issues.add('路段 $id 子场景须从 0 秒开始');
+      }
+      if (i > 0 &&
+          (subscenes[i].startSeconds - subscenes[i - 1].endSeconds).abs() >
+              1e-6) {
+        issues.add('路段 $id 子场景 #$i 与上一节点不连续');
+      }
+    }
+    if (subscenes.isNotEmpty &&
+        (subscenes.last.endSeconds - durationSeconds).abs() > 1e-6) {
+      issues.add('路段 $id 子场景须覆盖到路段末尾');
     }
 
     // 事件重叠检测：两个事件中心过近会导致效果叠加失真
@@ -149,6 +193,13 @@ class Segment {
       events: ((json['events'] as List?) ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(JourneyEvent.decode)
+          .toList(growable: false),
+      subscenes: ((json['subscenes'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList(growable: false)
+          .asMap()
+          .entries
+          .map((e) => SubsceneNode.fromJson(e.value, e.key))
           .toList(growable: false),
     );
   }

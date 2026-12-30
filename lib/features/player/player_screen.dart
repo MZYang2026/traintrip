@@ -12,6 +12,7 @@ import '../../core/fx/journey_event.dart';
 import '../../core/fx/weather_overlay.dart';
 import '../../core/journey/journey.dart';
 import '../../core/journey/segment.dart';
+import '../../core/journey/subscene.dart';
 import '../../core/storage/preferences.dart';
 import '../../main.dart' show prefsController, purchaseController;
 import '../../platform/display/keep_awake.dart';
@@ -21,6 +22,7 @@ import '../../ui/widgets/common.dart';
 import 'chapter_sheet.dart';
 import 'segment_transition_view.dart';
 import 'player_controls.dart';
+import 'subscene_overlay.dart';
 
 /// 调试快进：跳到路段内的指定时刻（毫秒）
 ///
@@ -114,6 +116,9 @@ class _PlayerScreenState extends State<PlayerScreen>
 
 /// 旅途事件调度器
   late final FxDirector _fx;
+
+  /// 子场景叙事状态机（G14：前半程节点文案）
+  final SubsceneNarrator _subscenes = SubsceneNarrator();
 
   /// 起始路段（从「继续观看」进入时非 null）
   late final Segment _startSegment;
@@ -273,12 +278,19 @@ class _PlayerScreenState extends State<PlayerScreen>
     KeepAwake.setEnabled(shouldKeep);
   }
 
+  /// 立即结束当前子场景文案并刷新界面（不补播同一节点）
+  void _dismissSubsceneCopy() {
+    final wasVisible = _subscenes.dismissCurrent();
+    if (wasVisible && mounted) setState(() {});
+  }
+
   /// 退到后台 / 被来电等中断：
   /// 降低画质、释放常亮，并自动暂停，避免回来后时间直接跳过。
   void _handleAppInactive() {
     if (!mounted) return;
     A11yScope.of(context).setPowerSave(true);
     _inForeground = false;
+    final hadSubsceneCopy = _subscenes.dismissCurrent();
     _hideTimer?.cancel();
     _hintTimer?.cancel();
     _hintTimer = null;
@@ -298,6 +310,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         _controlsVisible = true;
         _showHint = false;
       });
+    } else if (hadSubsceneCopy) {
+      setState(() {});
     }
     _syncKeepAwake();
   }
@@ -454,6 +468,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     // 离开当前段前先记录进度，避免最多 5 秒的播放丢失
     _recordCurrentProgress();
 
+    // G14：换段/重播时重置子场景叙事，允许新节点文案重新出现
+    _subscenes.reset();
+
     if (index == _transition.index || segs.length <= 1) {
       _transition.restartCurrent(startSeconds: start);
     } else {
@@ -525,6 +542,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// 从控制栏打开路段列表：打开期间暂停，关闭后按原状态恢复
   Future<void> _openChaptersFromControls() async {
     _hideTimer?.cancel();
+    // 打开列表即结束当前文案；关闭后不重复播放同一节点
+    _dismissSubsceneCopy();
     final wasPaused = _engine.isPaused;
     if (!wasPaused) _engine.setPaused(true);
 
@@ -563,6 +582,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _hintTimer?.cancel();
     _hintTimer = null;
     _pauseAfterTransition = false;
+    _subscenes.dismissCurrent();
     _engine.setPaused(true);
     prefsController.recordProgressNow(
       journeyId: widget.journey.id,
@@ -629,6 +649,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// 打开设置页
   Future<void> _openSettings() async {
     _hideTimer?.cancel();
+    _dismissSubsceneCopy();
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => SettingsScreen(
@@ -772,6 +793,23 @@ class _PlayerScreenState extends State<PlayerScreen>
                 final controlsVisible =
                     _controlsVisible && !_arrived && !_showCompletion;
 
+                // G14 子场景文案：过渡、抵达、退后台期间中断且不补播；
+                // 其余时间按稳定路段的段内时间推进（随 0.5×～3× 缩放、暂停即停）。
+                final subsceneInterrupted = transitioning ||
+                    _arrived ||
+                    _showCompletion ||
+                    !_inForeground;
+                SubsceneDisplay? subsceneDisplay;
+                if (subsceneInterrupted) {
+                  _subscenes.dismissCurrent();
+                } else {
+                  subsceneDisplay = _subscenes.update(
+                    segment: transState.segment,
+                    localSeconds: transState.localSeconds,
+                    eventActive: _fx.state.activeEvent != null,
+                  );
+                }
+
                 return Stack(
                   fit: StackFit.expand,
                   children: [
@@ -815,6 +853,18 @@ class _PlayerScreenState extends State<PlayerScreen>
                     // 4. 车窗框
                     const WindowFrame(),
 
+                    // 4.5 子场景文案（不拦截触控，位于车窗框之上、控件之下）
+                    if (subsceneDisplay != null)
+                      Positioned(
+                        left: media.padding.left + 28,
+                        right: media.padding.right + 28,
+                        bottom: media.padding.bottom + 100,
+                        child: Align(
+                          alignment: Alignment.bottomLeft,
+                          child: SubsceneCaption(display: subsceneDisplay),
+                        ),
+                      ),
+
                     // 5. 章节信息（第 x/y 段 + 段内进度 + 剩余时间）
                     Positioned(
                       top: media.padding.top + 12,
@@ -828,11 +878,10 @@ class _PlayerScreenState extends State<PlayerScreen>
                                 ? Duration.zero
                                 : const Duration(milliseconds: 400),
                             child: _ChapterHud(
-                              index: hudIndex,
-                              total: segs.length,
-                              name: hudSegment.name,
+                              journey: widget.journey,
+                              segmentIndex: hudIndex,
+                              segment: hudSegment,
                               localSeconds: hudLocal,
-                              durationSeconds: hudSegment.durationSeconds,
                             ),
                           ),
                         ),
@@ -992,25 +1041,25 @@ class _FirstUseHint extends StatelessWidget {
   }
 }
 
-/// 章节信息条：第 x/y 段 · 路段名 · 当前段进度 · 剩余时间
+/// 章节信息条：第 x/y 段 · 路段名 · 当前段进度 · 轻量路线进度 · 剩余时间
 class _ChapterHud extends StatelessWidget {
-  final int index;
-  final int total;
-  final String name;
+  final Journey journey;
+  final int segmentIndex;
+  final Segment segment;
   final double localSeconds;
-  final double durationSeconds;
 
   const _ChapterHud({
-    required this.index,
-    required this.total,
-    required this.name,
+    required this.journey,
+    required this.segmentIndex,
+    required this.segment,
     required this.localSeconds,
-    required this.durationSeconds,
   });
 
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
+    final total = journey.segments.length;
+    final durationSeconds = segment.durationSeconds;
     final safeLocal = localSeconds.isFinite && localSeconds > 0
         ? localSeconds
         : 0.0;
@@ -1020,6 +1069,8 @@ class _ChapterHud extends StatelessWidget {
     final remaining = durationSeconds > safeLocal
         ? durationSeconds - safeLocal
         : 0.0;
+    final nodeIndex = segment.subsceneIndexAt(safeLocal);
+    final nodeCount = segment.subscenes.length;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -1035,7 +1086,7 @@ class _ChapterHud extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '第 ${index + 1}/$total 段',
+                '第 ${segmentIndex + 1}/$total 段',
                 style: TextStyle(
                   color: primary,
                   fontSize: 12,
@@ -1050,7 +1101,7 @@ class _ChapterHud extends StatelessWidget {
                 color: Colors.white24,
               ),
               Text(
-                name,
+                segment.name,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 13,
@@ -1077,10 +1128,38 @@ class _ChapterHud extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 5),
-          Text(
-            '剩余 ${_formatClock(remaining)}',
-            style: const TextStyle(color: Colors.white54, fontSize: 10),
+          const SizedBox(height: 6),
+          // G14：5 个路段 × 3 个节点的轻量路线进度（仅展示）
+          SizedBox(
+            width: 210,
+            child: RouteProgressRail(
+              journey: journey,
+              segmentIndex: segmentIndex,
+              segmentLocalSeconds: safeLocal,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '剩余 ${_formatClock(remaining)}',
+                style: const TextStyle(color: Colors.white54, fontSize: 10),
+              ),
+              if (nodeCount > 0 && nodeIndex >= 0) ...[
+                const SizedBox(width: 10),
+                Container(width: 1, height: 9, color: Colors.white24),
+                const SizedBox(width: 10),
+                Text(
+                  '节点 ${nodeIndex + 1}/$nodeCount',
+                  style: const TextStyle(
+                    color: Colors.white54,
+                    fontSize: 10,
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),

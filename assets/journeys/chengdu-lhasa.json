@@ -8,7 +8,7 @@
     {
       "id": "cp01",
       "name": "成都平原",
-      "narration": "列车驶出成都平原，稻田与果园向后退去，天际线还留着盆地边缘的轮廓。",
+      "narration": "列车驶出成都平原，田野向后退去，天际线还留着盆地边缘的轮廓。",
       "durationMinutes": 8,
       "baseSpeed": 1.0,
       "layers": {
@@ -90,6 +90,32 @@
           "duration": 6,
           "fade": 1.2
         }
+      ],
+      "subscenes": [
+        {
+          "id": "cp01-1",
+          "title": "平原田野",
+          "subtitle": "田野向后退去，远处的山脊还笼着薄雾。",
+          "start": 0,
+          "end": 170,
+          "showAt": 8
+        },
+        {
+          "id": "cp01-2",
+          "title": "浅丘与河湾",
+          "subtitle": "浅丘缓缓起伏，一条河在谷地里拐了弯。",
+          "start": 170,
+          "end": 350,
+          "showAt": 172
+        },
+        {
+          "id": "cp01-3",
+          "title": "平原尽头",
+          "subtitle": "平原渐渐收窄，远山的轮廓在云层后清晰起来。",
+          "start": 350,
+          "end": 480,
+          "showAt": 352
+        }
       ]
     },
     {
@@ -170,6 +196,32 @@
           "at": 0.94,
           "duration": 7,
           "fade": 1.4
+        }
+      ],
+      "subscenes": [
+        {
+          "id": "cp02-1",
+          "title": "山间梯田",
+          "subtitle": "云压得很低，梯田和白墙村舍铺在山脚。",
+          "start": 0,
+          "end": 250,
+          "showAt": 2
+        },
+        {
+          "id": "cp02-2",
+          "title": "深切峡谷",
+          "subtitle": "山势骤然收紧，云雾在深谷里聚了又散。",
+          "start": 250,
+          "end": 540,
+          "showAt": 252
+        },
+        {
+          "id": "cp02-3",
+          "title": "雨雾山脊",
+          "subtitle": "层层山脊隐在雨雾里，列车沿着峡谷继续向前。",
+          "start": 540,
+          "end": 720,
+          "showAt": 542
         }
       ]
     },
@@ -255,6 +307,32 @@
           "at": 0.92,
           "duration": 6,
           "fade": 1.2
+        }
+      ],
+      "subscenes": [
+        {
+          "id": "cp03-1",
+          "title": "雪山初现",
+          "subtitle": "雪山在窗外缓缓铺开，草甸被夕阳染成暖金。",
+          "start": 0,
+          "end": 180,
+          "showAt": 2
+        },
+        {
+          "id": "cp03-2",
+          "title": "草甸上的牦牛",
+          "subtitle": "牦牛低头吃草，溪水从草甸中间慢慢流过。",
+          "start": 180,
+          "end": 430,
+          "showAt": 182
+        },
+        {
+          "id": "cp03-3",
+          "title": "经幡与雪峰",
+          "subtitle": "经幡在风里轻摆，雪山一路相随。",
+          "start": 430,
+          "end": 600,
+          "showAt": 432
         }
       ]
     },
