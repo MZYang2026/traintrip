@@ -112,6 +112,14 @@ class PreferencesController extends ChangeNotifier {
   void setLastSpeed(double v) =>
       _prefs = _prefs.copyWith(lastSpeed: v.clamp(0.5, 3.0));
 
+  /// 标记播放页首次使用提示已展示（立即持久化，确保只提示一次）
+  Future<void> markPlayerHintSeen() async {
+    if (_prefs.playerHintSeen) return;
+    _prefs = _prefs.copyWith(playerHintSeen: true);
+    notifyListeners();
+    await _store.save(_prefs);
+  }
+
   // ───── 播放进度 ─────
 
   /// 开始自动保存

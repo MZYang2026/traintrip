@@ -62,6 +62,14 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// 控件是否可见
   bool _controlsVisible = true;
 
+  /// 首次使用提示（「轻点画面显示控制」）是否正在显示
+  bool _showHint = false;
+
+  /// 本次进入是否已经触发过首次提示（避免同一会话重复出现）
+  bool _hintHandled = false;
+
+  Timer? _hintTimer;
+
   /// 是否正在退出（防止连点重复 pop）
   bool _exiting = false;
 
@@ -229,12 +237,17 @@ class _PlayerScreenState extends State<PlayerScreen>
     A11yScope.of(context).setPowerSave(true);
     _inForeground = false;
     _hideTimer?.cancel();
+    _hintTimer?.cancel();
+    _hintTimer = null;
     if (!_engine.isPaused) {
       _engine.setPaused(true);
     }
     // 暂停后让控件保持可见，用户回来能直接看到「继续」
-    if (!_controlsVisible) {
-      setState(() => _controlsVisible = true);
+    if (!_controlsVisible || _showHint) {
+      setState(() {
+        _controlsVisible = true;
+        _showHint = false;
+      });
     }
     _syncKeepAwake();
   }
@@ -285,6 +298,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _hintTimer?.cancel();
     _lifecycle?.dispose();
     _a11y?.removeListener(_onA11yChanged);
     _engine.removeListener(_onEngineChanged);
@@ -544,16 +558,42 @@ class _PlayerScreenState extends State<PlayerScreen>
     _hideTimer = Timer(const Duration(milliseconds: 3500), () {
       if (mounted && !_engine.isPaused) {
         setState(() => _controlsVisible = false);
+        // 控件刚隐藏时正是提示「轻点画面显示控制」的最佳时机
+        _maybeShowFirstUseHint();
       }
     });
   }
 
+  /// 首次进入播放页时提示一次「轻点画面显示控制」
+  ///
+  /// ⚠️ 只提示一次：展示后立即持久化标记，再次进入播放页不再出现。
+  void _maybeShowFirstUseHint() {
+    if (_hintHandled || prefsController.prefs.playerHintSeen) return;
+    _hintHandled = true;
+    prefsController.markPlayerHintSeen();
+    if (!mounted) return;
+    setState(() => _showHint = true);
+    _hintTimer?.cancel();
+    _hintTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && _showHint) setState(() => _showHint = false);
+    });
+  }
+
   void _toggleControls() {
-    setState(() => _controlsVisible = !_controlsVisible);
-    if (_controlsVisible) {
+    final next = !_controlsVisible;
+    if (next) {
+      _hintTimer?.cancel();
+      _hintTimer = null;
+    }
+    setState(() {
+      _controlsVisible = next;
+      if (next) _showHint = false;
+    });
+    if (next) {
       _scheduleHide();
     } else {
       _hideTimer?.cancel();
+      _maybeShowFirstUseHint();
     }
   }
 
@@ -668,6 +708,21 @@ class _PlayerScreenState extends State<PlayerScreen>
                       ),
                     ),
 
+                    // 5.5 首次使用提示（只出现一次，不拦截点击）
+                    if (_showHint && !_showCompletion)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: media.padding.bottom + 104,
+                        child: IgnorePointer(
+                          child: Center(
+                            child: _FirstUseHint(
+                              reduceMotion: _a11y?.reduceMotion ?? false,
+                            ),
+                          ),
+                        ),
+                      ),
+
                     // 6. 控制栏
                     //
                     // ⚠️ 隐藏时必须同时忽略触控与无障碍焦点：
@@ -748,6 +803,54 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+}
+
+/// 首次使用提示：告诉用户「轻点画面显示控制」
+class _FirstUseHint extends StatelessWidget {
+  final bool reduceMotion;
+
+  const _FirstUseHint({required this.reduceMotion});
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 280),
+      curve: Curves.easeOut,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 6),
+          child: child,
+        ),
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.touch_app, size: 16, color: primary),
+            const SizedBox(width: 6),
+            const Text(
+              '轻点画面显示控制',
+              style: TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// 章节信息条：第 x/y 段 · 路段名 · 当前段进度 · 剩余时间

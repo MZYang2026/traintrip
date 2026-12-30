@@ -36,6 +36,9 @@ class SharedPreferencesStore implements PreferencesStore {
   static const _kRemember = 'remember_progress';
   static const _kLastSpeed = 'last_speed';
 
+  /// 播放页首次使用提示是否已展示
+  static const _kPlayerHintSeen = 'player_hint_seen';
+
   static const _kJourneyId = 'last_journey_id';
   static const _kSegmentId = 'last_segment_id';
   static const _kElapsed = 'last_elapsed';
@@ -88,6 +91,7 @@ class SharedPreferencesStore implements PreferencesStore {
         weatherEnabled: p.getBool(_kWeather) ?? true,
         rememberProgress: p.getBool(_kRemember) ?? true,
         lastSpeed: p.getDouble(_kLastSpeed) ?? 1.0,
+        playerHintSeen: p.getBool(_kPlayerHintSeen) ?? false,
         memory: PlaybackMemory(
           journeyId: legacyJourneyId,
           segmentId: legacySegmentId,
@@ -116,6 +120,7 @@ class SharedPreferencesStore implements PreferencesStore {
         p.setBool(_kWeather, prefs.weatherEnabled),
         p.setBool(_kRemember, prefs.rememberProgress),
         p.setDouble(_kLastSpeed, prefs.lastSpeed),
+        p.setBool(_kPlayerHintSeen, prefs.playerHintSeen),
         // 播放记忆仅在开启"记住进度"时写入
         if (prefs.rememberProgress) ...[
           p.setString(_kJourneyId, prefs.memory.journeyId ?? ''),

@@ -424,6 +424,11 @@ class UserPreferences {
   /// 上次使用的速度倍率
   final double lastSpeed;
 
+  /// 是否已经展示过播放页的首次使用提示（「轻点画面显示控制」）
+  ///
+  /// ⚠️ 只提示一次：用户学会手势后重复出现会干扰沉浸感。
+  final bool playerHintSeen;
+
   final PlaybackMemory memory;
 
   const UserPreferences({
@@ -433,6 +438,7 @@ class UserPreferences {
     this.weatherEnabled = true,
     this.rememberProgress = true,
     this.lastSpeed = 1.0,
+    this.playerHintSeen = false,
     this.memory = PlaybackMemory.empty,
   });
 
@@ -449,6 +455,7 @@ class UserPreferences {
     bool? weatherEnabled,
     bool? rememberProgress,
     double? lastSpeed,
+    bool? playerHintSeen,
     PlaybackMemory? memory,
   }) =>
       UserPreferences(
@@ -458,6 +465,7 @@ class UserPreferences {
         weatherEnabled: weatherEnabled ?? this.weatherEnabled,
         rememberProgress: rememberProgress ?? this.rememberProgress,
         lastSpeed: lastSpeed ?? this.lastSpeed,
+        playerHintSeen: playerHintSeen ?? this.playerHintSeen,
         memory: memory ?? this.memory,
       );
 }

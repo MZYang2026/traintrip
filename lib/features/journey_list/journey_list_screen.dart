@@ -10,6 +10,7 @@ import '../paywall/paywall_screen.dart';
 import '../player/player_screen.dart';
 import 'continue_card.dart';
 import 'segment_card.dart';
+import 'start_journey_card.dart';
 
 class JourneyListScreen extends StatefulWidget {
   /// ⚠️ 仅调试：启动后自动打开购买页（--dart-define=OPEN_PAYWALL=true）
@@ -167,7 +168,9 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
                       children: [
                         if (journey != null) _JourneyHeader(journey: journey),
 
-                        // 「继续观看」优先
+                        // 「继续观看」优先；
+                        // 没有可继续的进度（首次进入或已全部看完）时，
+                        // 显示明确的「开始旅途」入口，避免用户不知道从哪里开始。
                         if (resumeJourney != null)
                           ContinueCard(
                             journey: resumeJourney,
@@ -177,6 +180,17 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
                               startSegmentId: memory.segmentId,
                               startSeconds: memory.elapsedSeconds,
                             ),
+                          )
+                        else if (journey != null)
+                          StartJourneyCard(
+                            journey: journey,
+                            onTap: () {
+                              if (locked) {
+                                _openPaywall(journey);
+                                return;
+                              }
+                              _openPlayer(journey);
+                            },
                           ),
 
                         // 路段列表
