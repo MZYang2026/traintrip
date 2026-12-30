@@ -154,6 +154,92 @@ class _GlassRainPainter extends CustomPainter {
       old.seed != seed || old.intensity != intensity;
 }
 
+/// 过渡雾幕类型（G11）
+enum FogVeilKind {
+  /// 雨雾：冷灰雾幕 + 玻璃雨滴
+  rainFog,
+
+  /// 云幕：高明度冷灰柔和渐变（非纯白，避免像闪光）
+  mistVeil,
+}
+
+/// 段落过渡雾幕（雨雾 / 云幕）
+///
+/// ⚠️ 峰值遮挡效果：
+///  · 雨雾最高 0.9，叠独立雨滴层；省电模式关闭雨滴时改用 0.95 实色冷灰雾幕
+///  · 云幕最高 0.92，中心略亮、边缘略暗的冷灰径向渐变
+class FogVeilOverlay extends StatelessWidget {
+  final FogVeilKind kind;
+
+  /// 当前不透明度（0~1，已含峰值折减）
+  final double opacity;
+
+  /// 是否绘制雨滴（省电模式关闭）
+  final bool rainEnabled;
+
+  /// 雨滴时间基准（独立于风景滚动）
+  final double shakeSeed;
+
+  const FogVeilOverlay({
+    required this.kind,
+    required this.opacity,
+    this.rainEnabled = true,
+    this.shakeSeed = 0,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (opacity <= 0.001) return const SizedBox.shrink();
+    final a = opacity.clamp(0.0, 1.0);
+
+    // 省电模式：雨滴关闭时雨雾改为实色冷灰雾幕，仍保证遮挡换景
+    if (kind == FogVeilKind.rainFog && !rainEnabled) {
+      return IgnorePointer(
+        child: ColoredBox(
+          color: const Color(0xFFA9B6C1).withValues(alpha: a),
+        ),
+      );
+    }
+
+    final isRain = kind == FogVeilKind.rainFog;
+    final colors = isRain
+        ? const [
+            Color(0xFFD6DEE4),
+            Color(0xFFB8C4CE),
+            Color(0xFF94A6B5),
+          ]
+        : const [
+            Color(0xFFEEF3F6),
+            Color(0xFFDCE4EA),
+            Color(0xFFC7D2DA),
+          ];
+
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment.center,
+                radius: 1.15,
+                colors: [for (final c in colors) c.withValues(alpha: a)],
+                stops: const [0.0, 0.55, 1.0],
+              ),
+            ),
+          ),
+          if (isRain)
+            CustomPaint(
+              painter: _GlassRainPainter(seed: shakeSeed, intensity: a),
+              size: Size.infinite,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 隧道黑场
 ///
 /// ⚠️ 关键：**只改明暗，不碰任何图层滚动**。

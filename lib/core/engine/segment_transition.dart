@@ -29,6 +29,15 @@ import 'package:flutter/foundation.dart';
 import '../journey/journey.dart';
 import '../journey/segment.dart';
 
+/// G11：雨雾 / 云幕在遮挡峰值内的换景交叉淡化半宽（秒）
+const double _kFogBlendHalfWindow = 0.1;
+
+/// G11：雨雾峰值遮挡不透明度
+const double _kRainFogPeakOpacity = 0.9;
+
+/// G11：云幕峰值遮挡不透明度
+const double _kMistVeilPeakOpacity = 0.92;
+
 /// 过渡阶段
 enum TransitionPhase {
   /// 稳定播放当前段
@@ -89,8 +98,18 @@ class SegmentTransitionState {
   /// 新段画面是否已经可见
   ///
   /// G10：隧道过渡在遮挡峰值中点（in + hold/2）才换景；
+  /// G11：雨雾 / 云幕在遮挡峰值内交叉淡化，过半视为已换景；
   /// 其他过渡类型恒为 true。
   final bool sceneSwitched;
+
+  /// 新段画面混合比例（0 = 全旧段，1 = 全新段）
+  ///
+  /// G11：雨雾 / 云幕只在遮挡峰值内的短暂窗口做交叉淡化；
+  /// 隧道为 0/1 硬切；普通交叉淡化等于 [progress]。
+  final double sceneBlend;
+
+  /// 近景层额外速度倍率（G11 云幕：云聚时临时加速到 1.6×，散开时收回 1.0×）
+  final double foregroundSpeedMultiplier;
 
   const SegmentTransitionState({
     required this.segment,
@@ -106,6 +125,8 @@ class SegmentTransitionState {
     this.baseSpeed = 1.0,
     this.coverOpacity = 0,
     this.sceneSwitched = true,
+    this.sceneBlend = 1.0,
+    this.foregroundSpeedMultiplier = 1.0,
   });
 
   bool get isTransitioning => phase == TransitionPhase.transitioning;
@@ -226,28 +247,75 @@ class SegmentTransitionController extends ChangeNotifier {
     final eased = transitionCurve(raw);
     final prevSeg = from;
 
-    // G10：隧道黑场包络与换景时刻
+    // G10/G11：遮挡包络、峰值换景与云幕近景加速
     var cover = 0.0;
     var switched = true;
+    var blend = eased;
+    var fgMul = 1.0;
     final boundary = _activeBoundary;
-    if (_transitionKind == BoundaryTransitionKind.tunnel &&
-        boundary != null) {
+    if (boundary != null &&
+        (_transitionKind == BoundaryTransitionKind.tunnel ||
+            _transitionKind == BoundaryTransitionKind.rainFog ||
+            _transitionKind == BoundaryTransitionKind.mistVeil)) {
       final inS = boundary.inSeconds;
       final holdS = boundary.holdSeconds;
       final outS = boundary.outSeconds;
       final t = _transitionElapsed;
       final holdEnd = inS + holdS;
+
+      // 进入 / 遮挡 / 退出三段 smoothstep 包络（0→1→0）
+      double env;
       if (t <= 0) {
-        cover = 0;
+        env = 0;
       } else if (t < inS) {
-        cover = transitionCurve(t / inS);
+        env = transitionCurve(t / inS);
       } else if (t <= holdEnd) {
-        cover = 1;
+        env = 1;
       } else {
         final outT = outS > 0 ? (t - holdEnd) / outS : 1.0;
-        cover = 1 - transitionCurve(outT.clamp(0.0, 1.0));
+        env = 1 - transitionCurve(outT.clamp(0.0, 1.0));
       }
-      switched = t >= inS + holdS / 2;
+
+      if (_transitionKind == BoundaryTransitionKind.tunnel) {
+        // 隧道：峰值全黑，在遮挡峰值中点硬切换景
+        cover = env;
+        switched = t >= inS + holdS / 2;
+        blend = switched ? 1.0 : 0.0;
+      } else {
+        // 雨雾 / 云幕：峰值不完全遮实，换景交叉淡化收在遮挡峰值窗口内
+        final peak = _transitionKind == BoundaryTransitionKind.rainFog
+            ? _kRainFogPeakOpacity
+            : _kMistVeilPeakOpacity;
+        cover = env * peak;
+
+        final half = holdS / 2 < _kFogBlendHalfWindow
+            ? holdS / 2
+            : _kFogBlendHalfWindow;
+        final switchStart = inS + holdS / 2 - half;
+        final switchEnd = switchStart + half * 2;
+        if (t <= switchStart || half <= 0) {
+          blend = 0;
+        } else if (t >= switchEnd) {
+          blend = 1;
+        } else {
+          blend = transitionCurve((t - switchStart) / (half * 2));
+        }
+        switched = half > 0 && t >= switchStart && blend > 0;
+
+        if (_transitionKind == BoundaryTransitionKind.mistVeil) {
+          // 云聚时近景临时加速到 1.6×，云散时平滑收回 1.0×
+          if (t <= 0) {
+            fgMul = 1.0;
+          } else if (t < inS) {
+            fgMul = 1 + 0.6 * transitionCurve(t / inS);
+          } else if (t <= holdEnd) {
+            fgMul = 1.6;
+          } else {
+            final outT = outS > 0 ? (t - holdEnd) / outS : 1.0;
+            fgMul = 1.6 - 0.6 * transitionCurve(outT.clamp(0.0, 1.0));
+          }
+        }
+      }
     }
 
     return SegmentTransitionState(
@@ -265,6 +333,8 @@ class SegmentTransitionController extends ChangeNotifier {
       baseSpeed: _blendedBaseSpeed(prevSeg, seg, eased),
       coverOpacity: cover.clamp(0.0, 1.0),
       sceneSwitched: switched,
+      sceneBlend: blend.clamp(0.0, 1.0),
+      foregroundSpeedMultiplier: fgMul,
     );
   }
 
@@ -433,10 +503,21 @@ class SegmentTransitionController extends ChangeNotifier {
             ? _spec.reduceMotionDurationSeconds
             : (boundary?.durationSeconds ?? _spec.durationSeconds));
 
-    // G10：隧道在遮挡峰值中点换景，新段从 0 秒起算
-    final switchDelay = kind == BoundaryTransitionKind.tunnel && boundary != null
-        ? boundary.inSeconds + boundary.holdSeconds / 2
-        : 0.0;
+    // G10/G11：在遮挡峰值内换景，新段从 0 秒起算
+    //  · 隧道：峰值中点硬切
+    //  · 雨雾 / 云幕：峰值内短暂交叉淡化的窗口起点
+    var switchDelay = 0.0;
+    if (boundary != null) {
+      if (kind == BoundaryTransitionKind.tunnel) {
+        switchDelay = boundary.inSeconds + boundary.holdSeconds / 2;
+      } else if (kind == BoundaryTransitionKind.rainFog ||
+          kind == BoundaryTransitionKind.mistVeil) {
+        final holdHalf = boundary.holdSeconds / 2;
+        final half =
+            holdHalf < _kFogBlendHalfWindow ? holdHalf : _kFogBlendHalfWindow;
+        switchDelay = boundary.inSeconds + holdHalf - half;
+      }
+    }
 
     _fromIndex = fromIndex;
     _fromStartLocal = fromLocal;

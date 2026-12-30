@@ -50,6 +50,9 @@ class SegmentScene extends StatelessWidget {
   /// 路段基础速度倍率（过渡期间由控制器混合）
   final double baseSpeedMultiplier;
 
+  /// 近景层额外速度倍率（G11 云幕遮挡时临时加速）
+  final double foregroundSpeedMultiplier;
+
   const SegmentScene({
     required this.segment,
     required this.engine,
@@ -58,6 +61,7 @@ class SegmentScene extends StatelessWidget {
     required this.localSeconds,
     required this.showForeground,
     this.baseSpeedMultiplier = 1.0,
+    this.foregroundSpeedMultiplier = 1.0,
     super.key,
   });
 
@@ -87,7 +91,9 @@ class SegmentScene extends StatelessWidget {
         viewportHeight: viewportHeight,
         layerIndex: kDrawOrder.indexOf(role),
         localTimeOverride: localSeconds,
-        baseSpeedMultiplier: baseSpeedMultiplier,
+        baseSpeedMultiplier: role == LayerRole.foreground
+            ? baseSpeedMultiplier * foregroundSpeedMultiplier
+            : baseSpeedMultiplier,
       );
     }
 
@@ -116,6 +122,9 @@ class SegmentTransitionView extends StatefulWidget {
   final double viewportHeight;
   final bool showForeground;
 
+  /// 是否允许绘制雨滴（省电模式关闭时雨雾改用实色冷灰雾幕）
+  final bool rainEnabled;
+
   /// 段落切换回调（用于同步旅途事件调度等）
   final void Function(Segment segment, double localSeconds)? onSegmentChanged;
 
@@ -131,6 +140,7 @@ class SegmentTransitionView extends StatefulWidget {
     required this.viewportWidth,
     required this.viewportHeight,
     required this.showForeground,
+    this.rainEnabled = true,
     this.onSegmentChanged,
     this.onCompleted,
     this.onTransitionEnded,
@@ -216,10 +226,13 @@ class _SegmentTransitionViewState extends State<SegmentTransitionView>
         }
 
         final prev = state.previous;
-        final tunnel =
-            transitioning && state.transitionKind == BoundaryTransitionKind.tunnel;
+        final kind = state.transitionKind;
+        final tunnel = transitioning && kind == BoundaryTransitionKind.tunnel;
+        final fog = transitioning &&
+            (kind == BoundaryTransitionKind.rainFog ||
+                kind == BoundaryTransitionKind.mistVeil);
 
-        // 单段画面构建（避免隧道分支与淡入淡出分支重复参数）
+        // 单段画面构建（避免各过渡分支重复参数）
         SegmentScene scene(Segment segment, double seconds) => SegmentScene(
               segment: segment,
               engine: widget.engine,
@@ -231,6 +244,7 @@ class _SegmentTransitionViewState extends State<SegmentTransitionView>
               localSeconds: seconds,
               showForeground: widget.showForeground,
               baseSpeedMultiplier: state.baseSpeed,
+              foregroundSpeedMultiplier: state.foregroundSpeedMultiplier,
             );
 
         // G10 隧道黑场：遮挡峰值中点才换景，旧段/新段二选一渲染，绝不同屏叠加
@@ -249,6 +263,47 @@ class _SegmentTransitionViewState extends State<SegmentTransitionView>
                   child: TunnelOverlay(
                     darkness: state.coverOpacity,
                     opaque: true,
+                  ),
+                ),
+            ],
+          );
+        }
+
+        // G11 雨雾 / 云幕：遮挡峰值窗口内短暂交叉淡化，雾幕覆盖在上层
+        if (fog) {
+          final blend = state.sceneBlend;
+          final oldOpacity = 1.0 - blend;
+          final isRainFog = kind == BoundaryTransitionKind.rainFog;
+
+          // 省电模式：雨滴关闭时雨雾峰值改用 0.95 实色冷灰雾幕
+          var coverOpacity = state.coverOpacity;
+          if (isRainFog && !widget.rainEnabled) {
+            coverOpacity =
+                (state.coverOpacity / 0.9 * 0.95).clamp(0.0, 0.95);
+          }
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              if (blend > 0.001)
+                Opacity(
+                  opacity: blend,
+                  child: scene(state.segment, state.localSeconds),
+                ),
+              if (prev != null && oldOpacity > 0.001)
+                Opacity(
+                  opacity: oldOpacity,
+                  child: scene(prev, state.previousSeconds),
+                ),
+              if (coverOpacity > 0.001)
+                ExcludeSemantics(
+                  child: FogVeilOverlay(
+                    kind: isRainFog
+                        ? FogVeilKind.rainFog
+                        : FogVeilKind.mistVeil,
+                    opacity: coverOpacity,
+                    rainEnabled: widget.rainEnabled,
+                    shakeSeed: widget.engine.elapsedSeconds,
                   ),
                 ),
             ],

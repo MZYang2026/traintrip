@@ -733,6 +733,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                           viewportWidth: vw,
                           viewportHeight: vh,
                           showForeground: showForeground,
+                          // 省电模式关闭雨滴，雨雾过渡改用实色冷灰雾幕
+                          rainEnabled: _a11y?.powerSave != true,
                           // ⚠️ 段落切换后同步事件调度器——
                           //    否则旧段事件（进站减速等）会继续作用在新画面上。
                           onSegmentChanged: _onSegmentChanged,
