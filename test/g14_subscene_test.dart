@@ -157,9 +157,7 @@ void main() {
       expect(cp03.subscenes.map((n) => n.displayAtSeconds).toList(),
           [2, 182, 432]);
 
-      // G14 只实现前半程；后半程留给 G15
-      expect(j.segments[3].subscenes, isEmpty);
-      expect(j.segments[4].subscenes, isEmpty);
+      // G15 已补齐后半程，节点与路线进度的完整校验见 g15_subscene_test.dart
 
       // 子场景校验不应产生任何问题
       final subIssues = j

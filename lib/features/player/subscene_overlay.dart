@@ -123,7 +123,7 @@ class SubsceneCaption extends StatelessWidget {
 
 /// 轻量路线进度：5 个路段为主刻度，每段 3 个节点为次刻度
 ///
-/// 无节点数据的路段（G15 之前）按 3 个等宽占位节点展示，
+/// 未配置节点的路段（兼容旧线路）按 3 个等宽占位节点展示，
 /// 保证路线进度始终是 15 个位置；只展示，不提供点击跳转。
 class RouteProgressRail extends StatelessWidget {
   final Journey journey;
