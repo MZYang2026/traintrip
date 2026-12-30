@@ -36,6 +36,9 @@ enum TransitionPhase {
 
   /// 已抵达末段，循环回首段
   looping,
+
+  /// 已抵达末段并停留（线路完播，等待用户选择再次观看或换段）
+  completed,
 }
 
 /// 过渡时刻的状态
@@ -68,6 +71,9 @@ class SegmentTransitionState {
 
   bool get isTransitioning => phase == TransitionPhase.transitioning;
 
+  /// 是否已到达线路终点并停留
+  bool get isCompleted => phase == TransitionPhase.completed;
+
   /// 旧段的不透明度（1 → 0）
   ///
   /// ⚠️ 已套 [transitionCurve]，UI 层**不要**再套一次——
@@ -83,6 +89,9 @@ class SegmentTransitionController extends ChangeNotifier {
   final List<Segment> _segments;
   final TransitionSpec _spec;
 
+  /// 到达末段后是否停留（而非自动循环回首段）
+  final bool _stopAtEnd;
+
   int _index;
   double _segmentStart = 0;
   double _now = 0;
@@ -90,19 +99,26 @@ class SegmentTransitionController extends ChangeNotifier {
   /// 过渡起点时刻（局部）
   double? _transitionStart;
 
+  /// 是否已停在末段末尾（线路完播）
+  bool _completed = false;
+
   SegmentTransitionController({
     required Journey journey,
     int startIndex = 0,
+    bool stopAtEnd = false,
   })  : _segments = List.unmodifiable(journey.segments),
         _spec = journey.transition,
+        _stopAtEnd = stopAtEnd,
         _index = startIndex.clamp(0, journey.segments.isEmpty ? 0 : journey.segments.length - 1);
 
   SegmentTransitionController.manual({
     required List<Segment> segments,
     required TransitionSpec spec,
     int startIndex = 0,
+    bool stopAtEnd = false,
   })  : _segments = List.unmodifiable(segments),
         _spec = spec,
+        _stopAtEnd = stopAtEnd,
         _index = startIndex;
 
   TransitionSpec get spec => _spec;
@@ -113,6 +129,16 @@ class SegmentTransitionController extends ChangeNotifier {
   /// 当前状态
   SegmentTransitionState get state {
     final seg = _segments[_index];
+
+    // 已完播：停在最后一段末尾
+    if (_completed) {
+      return SegmentTransitionState(
+        segment: seg,
+        localSeconds: seg.durationSeconds,
+        phase: TransitionPhase.completed,
+      );
+    }
+
     final local = _now - _segmentStart;
 
     if (_transitionStart == null) {
@@ -168,15 +194,39 @@ class SegmentTransitionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 手动跳转到指定路段（触发过渡）
-  void jumpTo(int index) {
+  /// 手动跳转到指定路段
+  ///
+  /// [animate] 为 false 时立即切换（章节导航用），不触发交叉淡化；
+  /// [startSeconds] 用于从该路段已保存的位置继续观看。
+  void jumpTo(
+    int index, {
+    bool animate = true,
+    double startSeconds = 0,
+  }) {
     if (_segments.length <= 1) return;
-    if (index == _index) return;
     final n = _segments.length;
-    _index = ((index % n) + n) % n;
-    _transitionStart = _now;
+    final target = ((index % n) + n) % n;
+    final safeStart = _safeStart(startSeconds);
+    if (target == _index && !_completed && safeStart <= 0) return;
+    _index = target;
+    _completed = false;
+    _segmentStart = _now - safeStart;
+    _transitionStart = animate ? _now : null;
     notifyListeners();
   }
+
+  /// 从当前路段开头（或指定位置）重新播放
+  ///
+  /// 与 [jumpTo] 不同，单段线路也可用；也会清除完播停留状态。
+  void restartCurrent({double startSeconds = 0}) {
+    _completed = false;
+    _transitionStart = null;
+    _segmentStart = _now - _safeStart(startSeconds);
+    notifyListeners();
+  }
+
+  double _safeStart(double seconds) =>
+      seconds.isFinite && seconds > 0 ? seconds : 0.0;
 
   /// 下一段
   void next() => jumpTo(_index + 1);
@@ -187,9 +237,13 @@ class SegmentTransitionController extends ChangeNotifier {
   /// 当前段索引
   int get index => _index;
 
+  /// 是否已线路完播
+  bool get isCompleted => _completed;
+
   /// 检查是否到达本段末尾
   void _checkBoundary() {
-    if (_segments.length <= 1) return; // 约束 3：单段不切
+    // 约束 3：单段不切——但若要求末段停留，仍需在末尾进入完播状态
+    if (_segments.length <= 1 && !_stopAtEnd) return;
 
     // 过渡收尾：已过时长则清空标记
     // ⚠️ 这段若缺失，`_transitionStart` 会永久非空，
@@ -201,9 +255,18 @@ class SegmentTransitionController extends ChangeNotifier {
       return;
     }
 
+    if (_completed) return;
+
     final seg = _segments[_index];
     final local = _now - _segmentStart;
     if (local < seg.durationSeconds) return;
+
+    // 末段完播：停留在终点，等待用户选择再次观看或换段
+    if (_stopAtEnd && _index == _segments.length - 1) {
+      _completed = true;
+      _transitionStart = null;
+      return;
+    }
 
     // 到段末 → 启动过渡，并把新段的局部时间归零
     _index = (_index + 1) % _segments.length;

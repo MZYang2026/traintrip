@@ -22,10 +22,22 @@ class PlayerControls extends StatelessWidget {
 
   final VoidCallback onToggleVisibility;
 
+  /// 上一段（第一段时为 null，按钮置灰）
+  final VoidCallback? onPreviousSegment;
+
+  /// 下一段（最后一段时为 null，按钮置灰）
+  final VoidCallback? onNextSegment;
+
+  /// 打开路段列表
+  final VoidCallback? onOpenChapters;
+
   const PlayerControls({
     required this.engine,
     required this.visible,
     required this.onToggleVisibility,
+    this.onPreviousSegment,
+    this.onNextSegment,
+    this.onOpenChapters,
     super.key,
   });
 
@@ -59,12 +71,35 @@ class PlayerControls extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 RoundButton(
+                  icon: Icons.format_list_bulleted,
+                  label: '路段列表',
+                  onTap: onOpenChapters,
+                ),
+                RoundButton(
+                  icon: Icons.skip_previous,
+                  label: '上一段',
+                  onTap: onPreviousSegment,
+                  enabled: onPreviousSegment != null,
+                ),
+                RoundButton(
                   icon: engine.isPaused ? Icons.play_arrow : Icons.pause,
                   label: engine.isPaused ? '继续' : '暂停',
                   onTap: () {
                     engine.togglePause();
                     onToggleVisibility();
                   },
+                ),
+                RoundButton(
+                  icon: Icons.skip_next,
+                  label: '下一段',
+                  onTap: onNextSegment,
+                  enabled: onNextSegment != null,
+                ),
+                Container(
+                  width: 1,
+                  height: 22,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  color: Colors.white24,
                 ),
                 RoundButton(
                   icon: Icons.remove,

@@ -155,6 +155,25 @@ class PreferencesController extends ChangeNotifier {
     );
   }
 
+  /// 立即记录一次进度（不停止自动保存）
+  ///
+  /// 用于换段前保存上一段位置、或到达终点时把最后一段标记为已看完。
+  void recordProgressNow({
+    required String journeyId,
+    required String segmentId,
+    double? segmentDurationSeconds,
+    required double elapsedSeconds,
+    bool persist = false,
+  }) {
+    _record(
+      journeyId,
+      segmentId,
+      elapsedSeconds,
+      persist: persist,
+      segmentDurationSeconds: segmentDurationSeconds,
+    );
+  }
+
   /// 记录播放进度
   void _record(
     String journeyId,

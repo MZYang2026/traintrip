@@ -106,6 +106,9 @@ class SegmentTransitionView extends StatelessWidget {
   /// 段落切换回调（用于同步旅途事件调度等）
   final void Function(Segment segment, double localSeconds)? onSegmentChanged;
 
+  /// 线路完播回调（末段到达终点时触发，可能在 build 阶段调用，勿直接 setState）
+  final VoidCallback? onCompleted;
+
   const SegmentTransitionView({
     required this.controller,
     required this.engine,
@@ -113,6 +116,7 @@ class SegmentTransitionView extends StatelessWidget {
     required this.viewportHeight,
     required this.showForeground,
     this.onSegmentChanged,
+    this.onCompleted,
     super.key,
   });
 
@@ -127,6 +131,7 @@ class SegmentTransitionView extends StatelessWidget {
 
         // 段落变化时通知外部（事件调度需换到新段的时间轴）
         onSegmentChanged?.call(state.segment, state.localSeconds);
+        if (state.isCompleted) onCompleted?.call();
 
         final prev = state.previous;
 
@@ -141,9 +146,10 @@ class SegmentTransitionView extends StatelessWidget {
                 engine: engine,
                 viewportWidth: viewportWidth,
                 viewportHeight: viewportHeight,
-                // 过渡中用自己的局部时间；idle 时跟随引擎实时时间
-                localSeconds:
-                    state.isTransitioning ? state.localSeconds : null,
+                // ⚠️ 始终用段内局部时间：idle 时用引擎全局 elapsed 会让
+                //    画面前后相位脱节——换段时画面从全局时间继续，
+                //    而进度条和事件从 0 起算，且过渡结束瞬间还会跳帧。
+                localSeconds: state.localSeconds,
                 showForeground: showForeground,
               ),
             ),

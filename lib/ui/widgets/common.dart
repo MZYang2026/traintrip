@@ -112,25 +112,37 @@ class RoundButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
 
+  /// 是否可用。禁用时保持可命中但不触发操作——否则点击会穿透到
+  /// 背景手势，导致「点一下置灰的上一段/下一段，控件反而被隐藏」。
+  final bool enabled;
+
   const RoundButton({
     required this.icon,
     required this.label,
     this.onTap,
+    this.enabled = true,
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
+    final active = enabled && onTap != null;
     return Semantics(
       button: true,
+      enabled: active,
       label: label,
       child: InkResponse(
-        onTap: onTap,
+        onTap: active ? onTap : () {},
+        canRequestFocus: active,
         radius: 24,
         child: SizedBox(
           width: 48,
           height: 48,
-          child: Icon(icon, color: Colors.white, size: 22),
+          child: Icon(
+            icon,
+            color: active ? Colors.white : Colors.white24,
+            size: 22,
+          ),
         ),
       ),
     );

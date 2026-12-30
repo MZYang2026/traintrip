@@ -12,11 +12,13 @@ import '../../core/fx/journey_event.dart';
 import '../../core/fx/weather_overlay.dart';
 import '../../core/journey/journey.dart';
 import '../../core/journey/segment.dart';
+import '../../core/storage/preferences.dart';
 import '../../main.dart' show prefsController, purchaseController;
 import '../../platform/display/keep_awake.dart';
 import '../settings/settings_screen.dart';
 import '../../ui/a11y.dart';
 import '../../ui/widgets/common.dart';
+import 'chapter_sheet.dart';
 import 'segment_transition_view.dart';
 import 'player_controls.dart';
 
@@ -65,6 +67,12 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// 退出前是否已写盘（避免 pop 与 dispose 重复保存）
   bool _progressSaved = false;
+
+  /// 是否显示全程完播卡片（提供「再次观看」等操作）
+  bool _showCompletion = false;
+
+  /// 完播回调是否已排队（避免每帧重复调度）
+  bool _completionPending = false;
 
   /// App 是否在前台（退到后台时自动暂停并释放常亮）
   bool _inForeground = true;
@@ -129,6 +137,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _transition = SegmentTransitionController(
       journey: widget.journey,
       startIndex: startIndex,
+      stopAtEnd: true,
     );
 
     // 旅途事件调度：把事件时间轴写进引擎（darkness / speedScale）
@@ -319,6 +328,181 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+  // ───── 章节导航与完播 ─────
+
+  /// 记录当前路段进度（不停止自动保存）
+  void _recordCurrentProgress({bool persist = false}) {
+    final st = _transition.state;
+    if (st.localSeconds <= 0) return;
+    prefsController.recordProgressNow(
+      journeyId: widget.journey.id,
+      segmentId: st.segment.id,
+      segmentDurationSeconds: st.segment.durationSeconds,
+      elapsedSeconds: st.localSeconds,
+      persist: persist,
+    );
+  }
+
+  /// 跳转到指定路段（立即切换，无交叉淡化）
+  ///
+  /// [startSeconds] 用于从该路段已保存的位置继续播放。
+  void _jumpToSegment(int index, {double startSeconds = 0}) {
+    final segs = widget.journey.segments;
+    if (index < 0 || index >= segs.length) return;
+    final seg = segs[index];
+    final total = seg.durationSeconds;
+    var start = startSeconds.isFinite && startSeconds > 0 ? startSeconds : 0.0;
+    if (total > 0) start = start.clamp(0.0, total).toDouble();
+
+    // 离开当前段前先记录进度，避免最多 5 秒的播放丢失
+    _recordCurrentProgress();
+
+    if (index == _transition.index || segs.length <= 1) {
+      _transition.restartCurrent(startSeconds: start);
+    } else {
+      _transition.jumpTo(index, animate: false, startSeconds: start);
+    }
+
+    // 同步引擎窗口、事件时间轴与素材预载
+    _engine.jumpToSegment(index);
+    _fxSegmentId = seg.id;
+    _fx.loadSegment(
+      director: JourneyEventDirector.forSegment(
+        segmentId: seg.id,
+        segmentSeconds: seg.durationSeconds,
+        events: seg.events,
+      ),
+      startAt: start,
+    );
+    _preloadCurrentSegment();
+
+    if (mounted) setState(() {});
+    _hideTimer?.cancel();
+    if (_controlsVisible && !_engine.isPaused) _scheduleHide();
+  }
+
+  /// 选择某路段时从哪一秒开始：观看中路段续播，已看完/未看从 0 开始
+  double _startSecondsFor(int index) {
+    final segs = widget.journey.segments;
+    if (index < 0 || index >= segs.length) return 0;
+    final seg = segs[index];
+    if (index == _transition.index) return 0;
+    final memory = prefsController.prefs.memory;
+    if (memory.statusFor(widget.journey.id, seg.id) !=
+        SegmentWatchStatus.watching) {
+      return 0;
+    }
+    final p = memory.progressOf(widget.journey.id, seg.id);
+    final elapsed = p?.elapsedSeconds ?? 0;
+    if (elapsed <= PlaybackMemory.minSegmentProgressSeconds) return 0;
+    return elapsed < seg.durationSeconds ? elapsed : 0;
+  }
+
+  void _goPreviousSegment() {
+    final i = _transition.index - 1;
+    if (i >= 0) _jumpToSegment(i);
+  }
+
+  void _goNextSegment() {
+    final i = _transition.index + 1;
+    if (i < widget.journey.segments.length) _jumpToSegment(i);
+  }
+
+  Future<int?> _openChapterSheet() {
+    final st = _transition.state;
+    return showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black54,
+      builder: (_) => ChapterSheet(
+        journey: widget.journey,
+        currentIndex: _transition.index,
+        currentLocalSeconds: st.localSeconds,
+        memory: prefsController.prefs.memory,
+      ),
+    );
+  }
+
+  /// 从控制栏打开路段列表：打开期间暂停，关闭后按原状态恢复
+  Future<void> _openChaptersFromControls() async {
+    _hideTimer?.cancel();
+    final wasPaused = _engine.isPaused;
+    if (!wasPaused) _engine.setPaused(true);
+
+    final selected = await _openChapterSheet();
+    if (!mounted) return;
+
+    if (selected == null) {
+      if (!wasPaused) _engine.setPaused(false);
+      if (_controlsVisible) _scheduleHide();
+      return;
+    }
+
+    final start = _startSecondsFor(selected);
+    _jumpToSegment(selected, startSeconds: start);
+    if (!wasPaused) _engine.setPaused(false);
+    if (_controlsVisible) _scheduleHide();
+  }
+
+  /// 末段进入完播状态时由 SegmentTransitionView 在 build 内回调，
+  /// 这里只排队，等帧末再暂停引擎并显示卡片。
+  void _maybeScheduleCompletion() {
+    if (_showCompletion || _completionPending) return;
+    _completionPending = true;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _handleJourneyCompleted(),
+    );
+  }
+
+  /// 到达线路终点：暂停、记录完播并展示「再次观看」卡片
+  void _handleJourneyCompleted() {
+    _completionPending = false;
+    if (!mounted || _showCompletion) return;
+    final seg = widget.journey.segments.last;
+    _hideTimer?.cancel();
+    _engine.setPaused(true);
+    prefsController.recordProgressNow(
+      journeyId: widget.journey.id,
+      segmentId: seg.id,
+      segmentDurationSeconds: seg.durationSeconds,
+      elapsedSeconds: seg.durationSeconds,
+      persist: true,
+    );
+    setState(() {
+      _showCompletion = true;
+      _controlsVisible = false;
+    });
+  }
+
+  /// 完播后再次观看：从第一段开头重新播放
+  void _replayJourney() {
+    if (widget.journey.segments.isEmpty) return;
+    setState(() {
+      _showCompletion = false;
+      _completionPending = false;
+      _controlsVisible = true;
+    });
+    _jumpToSegment(0);
+    _engine.setPaused(false);
+    _scheduleHide();
+  }
+
+  /// 完播卡片上选择路段
+  Future<void> _chooseSegmentFromCompletion() async {
+    final selected = await _openChapterSheet();
+    if (!mounted || selected == null) return;
+    final start = _startSecondsFor(selected);
+    setState(() {
+      _showCompletion = false;
+      _completionPending = false;
+      _controlsVisible = true;
+    });
+    _jumpToSegment(selected, startSeconds: start);
+    _engine.setPaused(false);
+    _scheduleHide();
+  }
+
   /// 打开设置页
   Future<void> _openSettings() async {
     _hideTimer?.cancel();
@@ -412,7 +596,13 @@ class _PlayerScreenState extends State<PlayerScreen>
                 // 它有自己的索引；engine.jumpToSegment 虽在回调里同步了，
                 // 但那是"事后"动作，可能出现标签滞后一帧甚至不更新。
                 // 以 transition 为唯一真相源，标签与画面必然一致。
-                final segment = _transition.state.segment;
+                final transState = _transition.state;
+                final segment = transState.segment;
+                final segs = widget.journey.segments;
+                final segIndex = _transition.index
+                    .clamp(0, segs.isEmpty ? 0 : segs.length - 1);
+
+                final controlsVisible = _controlsVisible && !_showCompletion;
 
                 return Stack(
                   fit: StackFit.expand,
@@ -432,6 +622,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                           // ⚠️ 段落切换后同步事件调度器——
                           //    否则旧段事件（进站减速等）会继续作用在新画面上。
                           onSegmentChanged: _onSegmentChanged,
+                          onCompleted: _maybeScheduleCompletion,
                         ),
                       ),
 
@@ -453,21 +644,29 @@ class _PlayerScreenState extends State<PlayerScreen>
                     // 4. 车窗框
                     const WindowFrame(),
 
-                    // 5. 路段标签
-                      Positioned(
-                        top: media.padding.top + 18,
-                        left: 0,
-                        right: 0,
+                    // 5. 章节信息（第 x/y 段 + 段内进度 + 剩余时间）
+                    Positioned(
+                      top: media.padding.top + 12,
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
                         child: Center(
                           child: AnimatedOpacity(
-                            opacity: _controlsVisible ? 1.0 : 0.0,
+                            opacity: controlsVisible ? 1.0 : 0.0,
                             duration: (_a11y?.reduceMotion ?? false)
                                 ? Duration.zero
                                 : const Duration(milliseconds: 400),
-                            child: SegmentLabel(name: segment.name),
+                            child: _ChapterHud(
+                              index: segIndex,
+                              total: segs.length,
+                              name: segment.name,
+                              localSeconds: transState.localSeconds,
+                              durationSeconds: segment.durationSeconds,
+                            ),
                           ),
                         ),
                       ),
+                    ),
 
                     // 6. 控制栏
                     //
@@ -477,13 +676,19 @@ class _PlayerScreenState extends State<PlayerScreen>
                     //    暂停/加速按钮。IgnorePointer 解决误触，
                     //    ExcludeSemantics 防止 VoiceOver 读到不可见按钮。
                     IgnorePointer(
-                      ignoring: !_controlsVisible,
+                      ignoring: !controlsVisible,
                       child: ExcludeSemantics(
-                        excluding: !_controlsVisible,
+                        excluding: !controlsVisible,
                         child: PlayerControls(
                           engine: _engine,
-                          visible: _controlsVisible,
+                          visible: controlsVisible,
                           onToggleVisibility: _scheduleHide,
+                          onPreviousSegment:
+                              segIndex > 0 ? _goPreviousSegment : null,
+                          onNextSegment: segIndex < segs.length - 1
+                              ? _goNextSegment
+                              : null,
+                          onOpenChapters: _openChaptersFromControls,
                         ),
                       ),
                     ),
@@ -497,7 +702,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                       child: _TopBarButton(
                         icon: Icons.arrow_back,
                         label: '退出播放',
-                        visible: _controlsVisible,
+                        visible: controlsVisible,
                         reduceMotion: _a11y?.reduceMotion ?? false,
                         onTap: _exitPlayer,
                       ),
@@ -508,7 +713,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                       child: _TopBarButton(
                         icon: Icons.tune,
                         label: '设置',
-                        visible: _controlsVisible,
+                        visible: controlsVisible,
                         reduceMotion: _a11y?.reduceMotion ?? false,
                         onTap: _openSettings,
                       ),
@@ -521,6 +726,18 @@ class _PlayerScreenState extends State<PlayerScreen>
                         viewportWidth: vw,
                         fx: _fx,
                       ),
+
+                    // 9. 完播卡片（最上层，拦截背后点击）
+                    if (_showCompletion)
+                      Positioned.fill(
+                        child: _CompletionOverlay(
+                          journeyName: widget.journey.name,
+                          segmentCount: segs.length,
+                          onReplay: _replayJourney,
+                          onChooseSegment: _chooseSegmentFromCompletion,
+                          onExit: _exitPlayer,
+                        ),
+                      ),
                   ],
                 );
               },
@@ -531,6 +748,230 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+}
+
+/// 章节信息条：第 x/y 段 · 路段名 · 当前段进度 · 剩余时间
+class _ChapterHud extends StatelessWidget {
+  final int index;
+  final int total;
+  final String name;
+  final double localSeconds;
+  final double durationSeconds;
+
+  const _ChapterHud({
+    required this.index,
+    required this.total,
+    required this.name,
+    required this.localSeconds,
+    required this.durationSeconds,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final safeLocal = localSeconds.isFinite && localSeconds > 0
+        ? localSeconds
+        : 0.0;
+    final fraction = durationSeconds > 0
+        ? (safeLocal / durationSeconds).clamp(0.0, 1.0)
+        : 0.0;
+    final remaining = durationSeconds > safeLocal
+        ? durationSeconds - safeLocal
+        : 0.0;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.34),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '第 ${index + 1}/$total 段',
+                style: TextStyle(
+                  color: primary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 11,
+                margin: const EdgeInsets.symmetric(horizontal: 10),
+                color: Colors.white24,
+              ),
+              Text(
+                name,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          SizedBox(
+            width: 190,
+            height: 3,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: Stack(
+                children: [
+                  Container(color: Colors.white24),
+                  FractionallySizedBox(
+                    widthFactor: fraction,
+                    child: Container(color: primary),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            '剩余 ${_formatClock(remaining)}',
+            style: const TextStyle(color: Colors.white54, fontSize: 10),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatClock(double seconds) {
+  final total = seconds.isFinite && seconds > 0 ? seconds.ceil() : 0;
+  final m = total ~/ 60;
+  final s = total % 60;
+  return '$m:${s.toString().padLeft(2, '0')}';
+}
+
+/// 全程完播卡片
+class _CompletionOverlay extends StatelessWidget {
+  final String journeyName;
+  final int segmentCount;
+  final VoidCallback onReplay;
+  final VoidCallback onChooseSegment;
+  final VoidCallback onExit;
+
+  const _CompletionOverlay({
+    required this.journeyName,
+    required this.segmentCount,
+    required this.onReplay,
+    required this.onChooseSegment,
+    required this.onExit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {},
+      child: ColoredBox(
+        color: Colors.black.withValues(alpha: 0.62),
+        child: Center(
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 360),
+            padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
+            decoration: BoxDecoration(
+              color: const Color(0xF2161616),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white12),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black54,
+                  blurRadius: 24,
+                  offset: Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '全程已看完',
+                  style: TextStyle(
+                    color: primary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 2,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '已抵达终点',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w400,
+                    letterSpacing: 2,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '$journeyName · $segmentCount 个路段',
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: onExit,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white54,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        minimumSize: const Size(0, 40),
+                      ),
+                      child: const Text('返回线路', style: TextStyle(fontSize: 12)),
+                    ),
+                    TextButton(
+                      onPressed: onChooseSegment,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white70,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        minimumSize: const Size(0, 40),
+                      ),
+                      child: const Text('选择路段', style: TextStyle(fontSize: 12)),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton(
+                      onPressed: onReplay,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: primary,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 10),
+                        minimumSize: const Size(0, 40),
+                      ),
+                      child: const Text(
+                        '再次观看',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 顶部角落按钮（返回 / 设置）
