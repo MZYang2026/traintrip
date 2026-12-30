@@ -210,7 +210,9 @@ class DebugPanel extends StatelessWidget {
       left: 16,
       right: 16,
       bottom: 110,
-      child: AnimatedBuilder(
+      // 调试信息不进入 VoiceOver 语义树
+      child: ExcludeSemantics(
+        child: AnimatedBuilder(
         animation: engine,
         builder: (context, _) {
           return Container(
@@ -262,6 +264,7 @@ class DebugPanel extends StatelessWidget {
             ),
           );
         },
+        ),
       ),
     );
   }

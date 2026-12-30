@@ -97,6 +97,8 @@ class _TrainViewAppState extends State<TrainViewApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // 系统低电量模式变化（iOS Low Power Mode）→ 原生推送后写入 A11yConfig
+    PlatformBridge.observeLowPowerMode(_a11y.setLowPowerMode);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // 读取系统无障碍设置（含需原生桥接的「减弱透明度」）
       final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;

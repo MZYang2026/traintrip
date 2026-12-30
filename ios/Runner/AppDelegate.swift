@@ -23,9 +23,24 @@ import UIKit
         switch call.method {
         case "readReduceTransparency":
           result(UIAccessibility.isReduceTransparencyEnabled)
+        case "readLowPowerMode":
+          result(ProcessInfo.processInfo.isLowPowerModeEnabled)
         default:
           result(FlutterMethodNotImplemented)
         }
+      }
+
+      // 系统低电量模式（Low Power Mode）变化时主动推送给 Dart 侧，
+      // 用于自动降画质（30fps / 关闭近景层 / 降低素材质量）。
+      NotificationCenter.default.addObserver(
+        forName: .NSProcessInfoPowerStateDidChange,
+        object: nil,
+        queue: .main
+      ) { _ in
+        channel.invokeMethod(
+          "lowPowerModeChanged",
+          arguments: ProcessInfo.processInfo.isLowPowerModeEnabled
+        )
       }
     }
 

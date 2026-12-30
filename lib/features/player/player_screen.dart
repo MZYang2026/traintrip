@@ -219,6 +219,9 @@ class _PlayerScreenState extends State<PlayerScreen>
       final a11y = A11yScope.of(context);
       _a11y = a11y;
       a11y.applyTo(_engine);
+      // G18：a11y.applyTo 按「后台省电」重设画质，会覆盖用户的
+      // 强制省电 / 省电档设置 → 统一在之后按两者取或重新判定。
+      _applyQuality();
       a11y.addListener(_onA11yChanged);
       // 读取 iOS 原生的「减弱透明度」（非 iOS 走保守回落）
       final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
@@ -247,7 +250,17 @@ class _PlayerScreenState extends State<PlayerScreen>
   void _onA11yChanged() {
     if (!mounted || _a11y == null) return;
     _a11y!.applyTo(_engine);
+    _applyQuality();
     _transition.reduceMotion = _a11y!.reduceMotion;
+  }
+
+  /// 统一画质判定：后台省电 OR 用户强制省电/省电档，任一开启即降级
+  void _applyQuality() {
+    final reduced =
+        prefsController.prefs.saverActive || (_a11y?.powerSave ?? false);
+    _engine.setQualityLevel(
+      reduced ? RenderQuality.reduced : RenderQuality.full,
+    );
   }
 
   /// 过渡刚结束（帧后回调）：应用待暂停、刷新 HUD/控件
@@ -425,6 +438,30 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (_fxSegmentId != segment.id) return; // 已被更新的切换取代
       final latest = _transition.state;
       if (latest.segment.id != segment.id) return;
+
+      // G18：自然换段时把上一段补记为「已看完」。
+      //
+      // ⚠️ 自动保存每 5 秒一次，而换段发生在段末边界：
+      //    最后一次自动保存可能停在 55s/60s（91.7% < 97% 完播阈值），
+      //    换段后状态已指向新段 → 旧段永远停在「观看中」，
+      //    首页「已看完 x/5 段」与路段胶囊因此少计。
+      //    手动跳段（上一段/下一段/列表）不算看完，须排除。
+      final prev = latest.previous;
+      if (!latest.isManual &&
+          latest.isTransitioning &&
+          prev != null &&
+          prev.id != segment.id &&
+          prefsController.prefs.memory.statusFor(widget.journey.id, prev.id) !=
+              SegmentWatchStatus.completed) {
+        prefsController.recordProgressNow(
+          journeyId: widget.journey.id,
+          segmentId: prev.id,
+          segmentDurationSeconds: prev.durationSeconds,
+          elapsedSeconds: prev.durationSeconds,
+          persist: true,
+        );
+      }
+
       if (idx >= 0 && idx != _engine.segmentIndex) {
         _engine.jumpToSegment(idx);
       }
@@ -659,8 +696,11 @@ class _PlayerScreenState extends State<PlayerScreen>
         ),
       ),
     );
+    if (!mounted) return;
+    // 设置页里改过强制省电 / 素材质量 → 返回播放页立即生效
+    _applyQuality();
     // 关闭设置返回播放页后恢复自动隐藏，避免控件一直停留
-    if (mounted && _controlsVisible) _scheduleHide();
+    if (_controlsVisible) _scheduleHide();
   }
 
   /// 预载当前段及相邻段的素材
@@ -689,8 +729,11 @@ class _PlayerScreenState extends State<PlayerScreen>
     // 过渡中待暂停时不要提前隐藏控件，等过渡结束显示「继续」
     if (_pauseAfterTransition) return;
     _hideTimer = Timer(const Duration(milliseconds: 3500), () {
-      if (mounted &&
-          !_engine.isPaused &&
+      if (!mounted) return;
+      // VoiceOver / 无障碍导航开启时控件常显：
+      // 否则 3.5s 后控件连同语义节点一起消失，读屏用户无法再操作播放。
+      if (MediaQuery.accessibleNavigationOf(context)) return;
+      if (!_engine.isPaused &&
           !_pauseAfterTransition &&
           !_transition.isTransitioning) {
         setState(() => _controlsVisible = false);
@@ -749,12 +792,16 @@ class _PlayerScreenState extends State<PlayerScreen>
       backgroundColor: Colors.black,
       body: GestureDetector(
         onTap: _toggleControls,
-        // 风景为装饰性内容，屏幕阅读器跳过
-        child: ExcludeSemantics(
-          // ⚠️ 必须监听 engine.elapsed（ValueNotifier），不能监听 _engine
-          //    （ChangeNotifier）——后者每帧不通知，会让段名标签与调试面板
-          //    永久冻结（实测：段内时间一直停在 718s，段名不更新）。
-          child: ValueListenableBuilder<double>(
+        // 背景点击只用于唤出控件；VoiceOver 下控件常显，无需此语义动作
+        excludeFromSemantics: true,
+        // ⚠️ 不能在这里包一层 ExcludeSemantics：
+        //    G18 回归发现外层 ExcludeSemantics 会连同播放控件、子场景文案、
+        //    章节 HUD 与抵达页一起从语义树剔除，VoiceOver 在整个播放页
+        //    读不到任何可操作项。改为只对装饰性画面层（下方 1–4 层）排除。
+        // ⚠️ 必须监听 engine.elapsed（ValueNotifier），不能监听 _engine
+        //    （ChangeNotifier）——后者每帧不通知，会让段名标签与调试面板
+        //    永久冻结（实测：段内时间一直停在 718s，段名不更新）。
+        child: ValueListenableBuilder<double>(
             valueListenable: _engine.elapsed,
             builder: (context, _, _) => LayoutBuilder(
               builder: (context, box) {
@@ -791,8 +838,10 @@ class _PlayerScreenState extends State<PlayerScreen>
                     ? transState.previousSeconds
                     : transState.localSeconds;
 
-                final controlsVisible =
-                    _controlsVisible && !_arrived && !_showCompletion;
+                final screenReader = MediaQuery.accessibleNavigationOf(context);
+                final controlsVisible = (_controlsVisible || screenReader) &&
+                    !_arrived &&
+                    !_showCompletion;
 
                 // G14 子场景文案：过渡、抵达、退后台期间中断且不补播；
                 // 其余时间按稳定路段的段内时间推进（随 0.5×～3× 缩放、暂停即停）。
@@ -818,7 +867,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                     //
                     // ⚠️ 会车抖动作用在这一层：整体左右微移，
                     //    模拟两车交会时的车厢晃动
-                      Transform.translate(
+                      ExcludeSemantics(
+                        child: Transform.translate(
                         offset: Offset(_fx.shakeOffset(3.0), 0),
                         child: SegmentTransitionView(
                           controller: _transition,
@@ -834,25 +884,30 @@ class _PlayerScreenState extends State<PlayerScreen>
                           onCompleted: _maybeScheduleCompletion,
                           onTransitionEnded: _onTransitionEnded,
                         ),
+                        ),
                       ),
 
-                    // 2. 天气层（独立于风景，不随图带滚动）
-                    WeatherOverlay(
-                      kind: _fx.weather.kind,
-                      opacity: _fx.weather.opacity,
-                      shakeSeed: _engine.elapsedSeconds,
-                      // 省电模式关闭雨滴绘制
-                      rainEnabled: _a11y?.powerSave != true,
+                    // 2. 天气层（独立于风景，不随图带滚动；装饰性，语义跳过）
+                    ExcludeSemantics(
+                      child: WeatherOverlay(
+                        kind: _fx.weather.kind,
+                        opacity: _fx.weather.opacity,
+                        shakeSeed: _engine.elapsedSeconds,
+                        // 省电模式关闭雨滴绘制
+                        rainEnabled: _a11y?.powerSave != true,
+                      ),
                     ),
 
                     // 3. 隧道黑场
                     //
                     // ⚠️ 必须位于图层**之上**才能遮挡；
                     //    但**不影响**图层滚动（见 FxDirector 注释）
-                    TunnelOverlay(darkness: _engine.darkness),
+                    ExcludeSemantics(
+                      child: TunnelOverlay(darkness: _engine.darkness),
+                    ),
 
-                    // 4. 车窗框
-                    const WindowFrame(),
+                    // 4. 车窗框（装饰性）
+                    const ExcludeSemantics(child: WindowFrame()),
 
                     // 4.5 子场景文案（不拦截触控，位于车窗框之上、控件之下）
                     if (subsceneDisplay != null)
@@ -960,7 +1015,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                       ),
                     ),
 
-                    // 8. 调试面板（仅 debug）
+                    // 8. 调试面板（仅 debug；语义排除在 DebugPanel 内部）
                     if (kShowDebugPanel)
                       DebugPanel(
                         engine: _engine,
@@ -987,7 +1042,6 @@ class _PlayerScreenState extends State<PlayerScreen>
               },
             ),
           ),
-        ),
       ),
     );
   }

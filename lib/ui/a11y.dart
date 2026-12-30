@@ -31,34 +31,58 @@ class A11yConfig extends ChangeNotifier {
   /// 系统「减弱透明度」——需 Platform Channel（iOS 独有）
   bool _reduceTransparency = false;
 
-  /// 省电模式（低电量或 App 退到后台）
-  bool _powerSave = false;
+  /// 后台省电（App 退到后台 / 被来电等中断时由播放页置位）
+  bool _backgroundPowerSave = false;
+
+  /// 系统低电量模式（iOS Low Power Mode，经原生桥接读取）
+  ///
+  /// ⚠️ G18 之前只有「后台省电」与设置页「强制省电」两条路径，
+  ///    iOS 系统低电量模式不会触发降画质（规格中的 P0 缺口）。
+  ///    这里与后台省电分开存，避免回前台时 setPowerSave(false)
+  ///    把系统低电量状态一起清掉。
+  bool _systemLowPowerMode = false;
 
   bool get reduceMotion => _reduceMotion;
   bool get reduceTransparency => _reduceTransparency;
-  bool get powerSave => _powerSave;
+
+  /// 省电模式（后台省电 OR 系统低电量模式，任一开启即生效）
+  bool get powerSave => _backgroundPowerSave || _systemLowPowerMode;
+
+  /// 系统低电量模式当前状态（供测试/诊断）
+  bool get systemLowPowerMode => _systemLowPowerMode;
 
   /// 引擎是否应渲染近景层
   ///
   /// 减弱动态效果或省电模式时关闭。
-  bool get shouldRenderForeground => !_reduceMotion && !_powerSave;
+  bool get shouldRenderForeground => !_reduceMotion && !powerSave;
 
   /// 引擎画质档位
   RenderQuality get quality =>
-      _powerSave ? RenderQuality.reduced : RenderQuality.full;
+      powerSave ? RenderQuality.reduced : RenderQuality.full;
 
   Future<void> refresh({bool reduceMotion = false}) async {
     _reduceMotion = reduceMotion;
     final t = await PlatformBridge.readReduceTransparency();
-    if (t == _reduceTransparency) return;
+    final lowPower = await PlatformBridge.readLowPowerMode();
+    final transparencyChanged = t != _reduceTransparency;
+    final lowPowerChanged = lowPower != _systemLowPowerMode;
     _reduceTransparency = t;
-    notifyListeners();
+    _systemLowPowerMode = lowPower;
+    if (transparencyChanged || lowPowerChanged) notifyListeners();
   }
 
+  /// 后台省电开关：仅影响后台标记，不覆盖系统低电量状态
   void setPowerSave(bool v) {
-    if (v == _powerSave) return;
-    _powerSave = v;
-    notifyListeners();
+    final before = powerSave;
+    _backgroundPowerSave = v;
+    if (powerSave != before) notifyListeners();
+  }
+
+  /// 系统低电量模式变化：与后台省电取或，任一开启即降级
+  void setLowPowerMode(bool v) {
+    final before = powerSave;
+    _systemLowPowerMode = v;
+    if (powerSave != before) notifyListeners();
   }
 
   /// 把状态应用到引擎
@@ -89,6 +113,31 @@ class PlatformBridge {
       debugPrint('⚠️ 读取 reduceTransparency 失败：${e.message}');
       return true;
     }
+  }
+
+  /// 读取 iOS 系统低电量模式 `ProcessInfo.processInfo.isLowPowerModeEnabled`
+  ///
+  /// 非 iOS / 原生未注册（测试）回落到 `false`。
+  static Future<bool> readLowPowerMode() async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return false;
+    try {
+      return await _channel.invokeMethod<bool>('readLowPowerMode') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException catch (e) {
+      debugPrint('⚠️ 读取 lowPowerMode 失败：${e.message}');
+      return false;
+    }
+  }
+
+  /// 监听原生推送的低电量模式变化（`lowPowerModeChanged`）
+  static void observeLowPowerMode(ValueChanged<bool> onChanged) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'lowPowerModeChanged') {
+        onChanged(call.arguments == true);
+      }
+      return null;
+    });
   }
 }
 
