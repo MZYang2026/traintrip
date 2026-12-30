@@ -1,0 +1,273 @@
+<!--
+  哐当哐当 · 隐私政策（可编辑源文件）
+  ────────────────────────────────────────────
+  改完内容后，发布前请运行：
+      python3 脚本/build_privacy_page.py
+  它会把本文件与 privacy-icon.jpg 合并成
+  「隐私政策.html」（图标内联，零外部依赖）。
+
+  ⚠️ 待填内容已用【】标出。
+-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>隐私政策 · 哐当哐当</title>
+<meta name="description" content="哐当哐当的隐私政策：本应用不收集、不存储、不上传、不出售任何个人信息。">
+<link rel="icon" href="privacy-icon.jpg">
+<meta name="theme-color" content="#f7f5f1" media="(prefers-color-scheme: light)">
+<link rel="icon" href="privacy-icon.jpg">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<style>
+  :root {
+    --bg: #f7f5f1;
+    --card: #ffffff;
+    --text: #1c1e22;
+    --text-2: #5a5f66;
+    --text-3: #8b9098;
+    --line: #e4e0d8;
+    --accent: #8a6d3b;
+    --accent-soft: #f0e8db;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a;
+      --card: #1c1f25;
+      --text: #e8e6e1;
+      --text-2: #a8adb5;
+      --text-3: #767c85;
+      --line: #2a2e35;
+      --accent: #c9a76a;
+      --accent-soft: #262219;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.75 -apple-system, BlinkMacSystemFont, "SF Pro SC",
+          "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 22px 72px; }
+
+  /* ── 头部 ── */
+  header { padding: 56px 0 30px; }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+  .brand img {
+    width: 56px; height: 56px; border-radius: 12px;
+    box-shadow: var(--shadow); display: block;
+  }
+  .brand-name { font-size: 19px; font-weight: 600; letter-spacing: .06em; }
+  .brand-sub { font-size: 12.5px; color: var(--text-3); margin-top: 1px; }
+  h1 {
+    font-size: 31px; line-height: 1.3; font-weight: 700;
+    letter-spacing: -.01em; margin: 0 0 12px;
+  }
+  .updated { font-size: 13px; color: var(--text-3); margin: 0; }
+
+  /* ── 结论卡 ── */
+  .verdict {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 16px; padding: 24px 24px 22px;
+    box-shadow: var(--shadow); margin: 30px 0 38px;
+  }
+  .verdict h2 {
+    font-size: 17px; margin: 0 0 12px;
+    display: flex; align-items: center; gap: 9px;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #4a9d6e; flex: none;
+  }
+  .verdict p { margin: 0 0 10px; color: var(--text-2); font-size: 15px; }
+  .verdict p:last-child { margin-bottom: 0; }
+  .verdict strong { color: var(--text); font-weight: 600; }
+
+  /* ── 数据表 ── */
+  .tbl {
+    width: 100%; border-collapse: collapse; margin: 6px 0 0;
+    font-size: 14.5px; border: 1px solid var(--line);
+    border-radius: 12px; overflow: hidden;
+  }
+  .tbl th, .tbl td {
+    padding: 12px 14px; text-align: left; vertical-align: top;
+    border-bottom: 1px solid var(--line);
+  }
+  .tbl tr:last-child th, .tbl tr:last-child td { border-bottom: none; }
+  .tbl th { font-weight: 600; width: 38%; color: var(--text); background: var(--accent-soft); }
+  .tbl td { color: var(--text-2); }
+  .no { color: #4a9d6e; font-weight: 600; }
+
+  /* ── 章节 ── */
+  section { margin: 0 0 34px; }
+  h2.sec {
+    font-size: 19px; font-weight: 650; margin: 0 0 14px;
+    padding-bottom: 9px; border-bottom: 1px solid var(--line);
+    letter-spacing: -.005em;
+  }
+  h3 { font-size: 16px; font-weight: 600; margin: 24px 0 9px; }
+  p { margin: 0 0 14px; color: var(--text-2); }
+  p:last-child { margin-bottom: 0; }
+  ul { margin: 0 0 16px; padding-left: 20px; color: var(--text-2); }
+  li { margin: 0 0 7px; }
+  li:last-child { margin-bottom: 0; }
+  strong { color: var(--text); font-weight: 600; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  code {
+    font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--accent-soft); padding: 1px 6px; border-radius: 5px;
+    color: var(--text);
+  }
+  .note {
+    background: var(--card); border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: 10px; padding: 16px 18px; margin: 0 0 20px;
+    font-size: 15px; color: var(--text-2);
+  }
+  .note p { margin: 0 0 8px; }
+  .note p:last-child { margin-bottom: 0; }
+
+  /* ── 折叠：本地存储 ── */
+  details {
+    border: 1px solid var(--line); border-radius: 12px;
+    background: var(--card); margin: 0 0 18px; overflow: hidden;
+  }
+  summary {
+    padding: 15px 18px; cursor: pointer; font-weight: 600; font-size: 15.5px;
+    list-style: none; display: flex; justify-content: space-between;
+    align-items: center; gap: 12px;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "＋"; color: var(--text-3); font-weight: 400; font-size: 18px; }
+  details[open] summary::after { content: "－"; }
+  .detail-body { padding: 0 18px 18px; }
+  .detail-body .tbl { border: none; border-radius: 0; }
+  .detail-body .tbl th { background: transparent; padding-left: 0; }
+  .detail-body .tbl th, .detail-body .tbl td { border-bottom: 1px solid var(--line); }
+
+  footer {
+    margin-top: 46px; padding-top: 26px; border-top: 1px solid var(--line);
+    font-size: 13.5px; color: var(--text-3);
+  }
+  footer a { color: var(--text-2); }
+  .sig {
+    margin-top: 20px; font-size: 15px; color: var(--text);
+    text-align: center; font-style: italic;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brand">
+    <img src="privacy-icon.jpg" alt="哐当哐当 图标">
+    <div>
+      <div class="brand-name">哐当哐当</div>
+      <div class="brand-sub">RailView · 车窗风景</div>
+    </div>
+  </div>
+  <h1>隐私政策</h1>
+  <p class="updated">最后更新：2026 年 10 月 23 日</p>
+</header>
+
+<div class="verdict">
+  <h2><span class="dot"></span>一句话结论</h2>
+  <p><strong>本应用不收集、不存储、不上传、不出售任何个人信息。</strong></p>
+  <p>它不收集姓名、邮箱、电话，不收集位置，不收集设备标识符，不收集照片、通讯录或日历，不做任何用户追踪，也不接入任何第三方分析或广告 SDK。</p>
+  <p>你看到的所有风景都随应用一起安装在设备上，离线运行。</p>
+</div>
+
+<section>
+  <h2 class="sec">我们收集的信息</h2>
+  <table class="tbl">
+    <tr><th>信息类型</th><td class="no">不收集</td></tr>
+    <tr><th>姓名 / 邮箱 / 电话</th><td class="no">不收集</td></tr>
+    <tr><th>位置信息</th><td class="no">不收集</td></tr>
+    <tr><th>设备标识符（IDFA / IDFV 等）</th><td class="no">不收集</td></tr>
+    <tr><th>照片 / 通讯录 / 日历</th><td class="no">不收集</td></tr>
+    <tr><th>使用行为数据 / 分析</th><td class="no">不收集</td></tr>
+    <tr><th>崩溃日志</th><td class="no">不收集</td></tr>
+    <tr><th>广告与追踪</th><td class="no">没有广告，不做追踪</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2 class="sec">应用在设备上保存什么</h2>
+  <p>以下内容仅保存在你的设备本地，<strong>不会离开你的设备</strong>，我们无法访问，也无法远程删除。</p>
+  <details open>
+    <summary>本地存储明细</summary>
+    <div class="detail-body">
+      <table class="tbl">
+        <tr><th>观看进度</th><td>记住你看到哪一段，下次打开继续</td></tr>
+        <tr><th>画质与偏好</th><td>省电模式、减弱动态效果等选择</td></tr>
+        <tr><th>内购状态缓存</th><td>记住你是否已购买内容（若你购买过）</td></tr>
+      </table>
+      <p style="margin-top:14px;margin-bottom:0">卸载应用会一并删除这些内容。你也可以随时在应用的「设置 → 重置」中手动清除。</p>
+    </div>
+  </details>
+</section>
+
+<section>
+  <h2 class="sec">第三方服务</h2>
+  <p>应用<strong>不集成任何第三方分析、广告或追踪 SDK</strong>。</p>
+  <p>应用包含 RevenueCat SDK，用于处理 App Store 内购。RevenueCat 是 App Store 官方的内购中间件，它只负责把 App Store 的购买凭证转发给 Apple 校验，<strong>不收集个人身份信息</strong>。</p>
+  <p>除 App Store 内购校验外，应用不与任何服务器通信。请参阅 <a href="https://www.revenuecat.com/privacy/" target="_blank" rel="noopener">RevenueCat 隐私政策</a>。</p>
+</section>
+
+<section>
+  <h2 class="sec">系统权限</h2>
+  <p>应用<strong>不请求任何系统权限</strong>。</p>
+  <p>不需要相机、麦克风、位置、通讯录、相册或通知权限。应用完全在屏幕内渲染风景画面，不访问设备硬件，也不读取设备上的任何文件。</p>
+</section>
+
+<section>
+  <h2 class="sec">儿童隐私</h2>
+  <p>本应用适合所有年龄。由于我们不收集任何信息，不存在收集儿童信息的情况。</p>
+</section>
+
+<section>
+  <h2 class="sec">数据删除</h2>
+  <p>由于我们不收集任何信息，没有需要您请求删除的数据。卸载应用即可清除设备上保存的全部内容。</p>
+</section>
+
+<section>
+  <h2 class="sec">第三方服务条款</h2>
+  <p>使用本应用即表示您同意以下第三方服务的条款：</p>
+  <ul>
+    <li>Apple App Store 标准使用条款：<a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noopener">查看</a></li>
+    <li>RevenueCat（内购中间件）：<a href="https://www.revenuecat.com/terms/" target="_blank" rel="noopener">查看</a></li>
+  </ul>
+</section>
+
+<section>
+  <h2 class="sec">政策变更</h2>
+  <p>若本政策有更新，我们会在此页面发布更新后的版本，并在应用内说明。重大变更会在应用启动时提示。</p>
+</section>
+
+<section>
+  <h2 class="sec">联系我们</h2>
+  <div class="note">
+    <p>如对本隐私政策有疑问，请通过以下方式联系：</p>
+    <p>邮箱：<code>trainview@163.com</code></p>
+  </div>
+  <p>我们通常会在 7 个工作日内回复。</p>
+</section>
+
+<footer>
+  <p>本政策适用于「哐当哐当」（哐当哐当 · 车窗风景）iOS 版与 Android 版。</p>
+  <p>© 2026 哐当哐当</p>
+  <p class="sig">我们相信，一个只让你看风景的 App，不需要知道你是谁。</p>
+</footer>
+
+</div>
+</body>
+</html>

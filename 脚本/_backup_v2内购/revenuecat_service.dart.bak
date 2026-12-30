@@ -1,0 +1,299 @@
+// 哐当哐当 · RevenueCat 平台实现
+//
+// ⚠️ 本文件是**唯一**直接依赖 purchases_flutter 的地方。
+//    core 层只认 PurchaseService 接口，故换付费 SDK 时改动集中在此。
+//
+// 关键设计：
+//   1. **entitlement 判断，不用 product ID**
+//   2. **任何异常都吞掉并降级**——付费服务挂了不该让 App 打不开
+//   3. **API key 从编译期注入**，不硬编码在源码里
+//
+// ⚠️ 关于 API key：
+//    RevenueCat 的 Public SDK Key **可以**放在客户端（它只能读用户信息，
+//    不能改）。但仍建议用 --dart-define 注入，避免误提交到仓库。
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:purchases_flutter/purchases_flutter.dart';
+
+import '../../core/purchase/purchase_controller.dart';
+import '../../core/purchase/purchase_service.dart';
+
+/// RevenueCat 实现
+class RevenueCatPurchaseService implements PurchaseService {
+  /// API key（Public SDK Key）
+  final String apiKey;
+
+  /// 用户标识——RevenueCat 的匿名用户 ID
+  ///
+  /// ⚠️ 用**随机 UUID**，不要用设备 ID / 用户 ID：
+  ///    设备标识符跨 App 会被 Apple 拒绝，且有隐私问题。
+  ///    同一安装的 ID 必须稳定——所以要存起来。
+  final String appUserId;
+
+  bool _initialized = false;
+  String? _lastError;
+
+  RevenueCatPurchaseService({
+    required this.apiKey,
+    required this.appUserId,
+  });
+
+  /// 从编译期常量创建
+  ///
+  /// 无 API key 时返回 null（调用方应回退到 NoopPurchaseService）。
+  static RevenueCatPurchaseService? fromEnvironment() {
+    const key = String.fromEnvironment('REVENUECAT_API_KEY');
+    if (key.isEmpty) return null;
+    return RevenueCatPurchaseService(
+      apiKey: key,
+      appUserId: const String.fromEnvironment('REVENUECAT_APP_USER_ID',
+          defaultValue: 'kuangdang-anon'),
+    );
+  }
+
+  @override
+  bool get isConfigured => apiKey.isNotEmpty;
+
+  @override
+  bool get isInitialized => _initialized;
+
+  @override
+  String? get lastError => _lastError;
+
+  @override
+  Future<void> initialize() async {
+    if (_initialized) return;
+    if (!isConfigured) {
+      _lastError = '未配置 RevenueCat API Key';
+      return;
+    }
+
+    try {
+      final configuration = PurchasesConfiguration(apiKey)
+        ..appUserID = appUserId;
+
+      await Purchases.configure(configuration);
+
+      // ⚠️ **必须主动验证配置是否生效**
+      //
+      // 实测：API Key 无效时，RevenueCat 原生层只写一条日志
+      //   「The specified API Key is not recognized.」
+      // 而**不抛异常**——`Purchases.configure` 正常返回。
+      // 若只依赖 configure 的返回值，会误判"初始化成功"，
+      // 后续每个操作都静默失败，用户完全不知道发生了什么。
+      //
+      // 故 configure 后立刻拉一次用户信息：这一步会真正验证
+      // key 是否被后台认可。
+      await Purchases.getCustomerInfo();
+
+      // 收入归属：把用户归到某个"归属方"，便于在后台看转化
+      // ⚠️ 不做强制登录——匿名用户也可以付费。
+      //    恢复购买时再让用户自己登录 Apple ID 即可。
+      await Purchases.logIn(appUserId);
+
+      _initialized = true;
+      _lastError = null;
+    } on PlatformException catch (e) {
+      // ⚠️ 初始化失败不抛出——付费功能不可用，但 App 照常能看免费内容
+      _lastError = _describeError(e);
+      debugPrint(_lastError);
+    } catch (e) {
+      _lastError = 'RevenueCat 初始化失败：$e';
+      debugPrint(_lastError);
+    }
+  }
+
+  /// 把 PlatformException 转成可读的中文提示
+  static String _describeError(PlatformException e) {
+    final code = PurchasesErrorHelper.getErrorCode(e);
+    final known = switch (code) {
+      PurchasesErrorCode.configurationError =>
+        '付费服务配置有误（API Key 无效或未配置）',
+      PurchasesErrorCode.networkError => '网络异常，请稍后重试',
+      PurchasesErrorCode.offlineConnectionError => '当前无网络连接',
+      _ => null,
+    };
+    return known ?? '付费服务错误：${e.message ?? e.code}';
+  }
+
+  @override
+  Future<Set<String>> activeEntitlements() async {
+    if (!_initialized) {
+      await initialize();
+    }
+    if (!_initialized) {
+      return const {};
+    }
+
+    try {
+      final info = await Purchases.getCustomerInfo();
+      // ⚠️ 用 entitlement，不看 product ID
+      return info.entitlements.active.keys.toSet();
+    } catch (e) {
+      _lastError = '拉取权益失败：$e';
+      debugPrint(_lastError);
+      return const {};
+    }
+  }
+
+  @override
+  Future<PurchaseResult> purchase(String productId) async {
+    if (!_initialized) {
+      await initialize();
+    }
+    if (!_initialized) {
+      return PurchaseResult(
+        PurchaseOutcome.unknown,
+        message: _lastError ?? '付费服务不可用',
+      );
+    }
+
+    try {
+      final offerings = await Purchases.getOfferings();
+      final current = offerings.current;
+      if (current == null) {
+        return const PurchaseResult(
+          PurchaseOutcome.failed,
+          message: '暂无可购买内容',
+        );
+      }
+
+      // ⚠️ 必须按 product ID 精确匹配，不能取第一个包
+      final package = _findPackage(current, productId);
+      if (package == null) {
+        return const PurchaseResult(
+          PurchaseOutcome.failed,
+          message: '未找到该商品',
+        );
+      }
+
+      final result = await Purchases.purchasePackage(package);
+      return _mapResult(result);
+    } catch (e) {
+      _lastError = '购买失败：$e';
+      debugPrint(_lastError);
+      return PurchaseResult(PurchaseOutcome.failed, message: '$e');
+    }
+  }
+
+
+  /// 可购买商品列表（供 paywall 展示）
+  ///
+  /// ⚠️ 返回的是**商品**信息，不是 entitlement——
+  ///    两者在后台是不同概念：商品是商店里的东西，entitlement 是权限。
+  ///    购买后服务端才把 entitlement 授予用户。
+  @override
+  Future<List<PaywallProduct>> availableProducts() async {
+    if (!_initialized) {
+      await initialize();
+    }
+    if (!_initialized) return const [];
+
+    try {
+      final offerings = await Purchases.getOfferings();
+      final current = offerings.current;
+      if (current == null) return const [];
+
+      final out = <PaywallProduct>[];
+      for (final package in current.availablePackages) {
+        final product = package.storeProduct;
+        out.add(PaywallProduct(
+          productId: product.identifier,
+          title: product.title,
+          description: product.description,
+          price: product.priceString,
+          // ⚠️ product ID 形如 journey_cd-lhasa 时可反推线路
+          journeyId: _journeyOfProduct(product.identifier),
+        ));
+      }
+      return out;
+    } catch (e) {
+      _lastError = '拉取商品失败：$e';
+      debugPrint(_lastError);
+      return const [];
+    }
+  }
+
+  /// 从 product ID 反推线路 ID
+  ///
+  /// 约定：单线路包的 product ID 形如 `journey_cd-lhasa`，
+  /// 与 entitlement 同名。命名不一致时返回 null（不猜）。
+  static String? _journeyOfProduct(String productId) {
+    const prefix = 'journey_';
+    if (!productId.startsWith(prefix)) return null;
+    final id = productId.substring(prefix.length);
+    return id.isEmpty ? null : id;
+  }
+
+  @override
+  Future<PurchaseResult> restore() async {
+    if (!_initialized) {
+      await initialize();
+    }
+    if (!_initialized) {
+      return PurchaseResult(
+        PurchaseOutcome.unknown,
+        message: _lastError ?? '付费服务不可用',
+      );
+    }
+
+    try {
+      // ⚠️ restore 前先登录——匿名用户的购买记录在别的设备上
+      //   需要登录同一 Apple ID 才能取回
+      final result = await Purchases.restorePurchases();
+      return _mapResult(result);
+    } catch (e) {
+      _lastError = '恢复购买失败：$e';
+      debugPrint(_lastError);
+      return PurchaseResult(PurchaseOutcome.failed, message: '$e');
+    }
+  }
+
+  /// 在 offering 里按 **product ID** 找包
+  ///
+  /// ⚠️ 必须按 product ID 精确匹配，**不能取第一个包**——
+  ///    否则可能买到用户没选的那档（如误买年包）。
+  ///
+  /// 匹配范围：availablePackages + 各周期包（订阅不一定在
+  /// availablePackages 里，需从 monthly/annual 等展开）。
+  static Package? _findPackage(Offering offering, String productId) {
+    bool match(Package p) => p.storeProduct.identifier == productId;
+
+    for (final package in offering.availablePackages) {
+      if (match(package)) return package;
+    }
+    // 订阅各周期（可能为 null）
+    for (final package in [
+      offering.lifetime,
+      offering.annual,
+      offering.sixMonth,
+      offering.threeMonth,
+      offering.twoMonth,
+      offering.monthly,
+      offering.weekly,
+    ]) {
+      if (package != null && match(package)) return package;
+    }
+    return null;
+  }
+
+  /// 把 RevenueCat 的结果映射成内部枚举
+  static PurchaseResult _mapResult(CustomerInfo result) {
+    // ⚠️ 关键：**看 entitlement**，不是看 product ID
+    if (result.entitlements.active.isNotEmpty) {
+      return const PurchaseResult.success();
+    }
+    // 权益为空但已购过商品 → 可能是 pending（家长确认、支付验证中）
+    if (result.allPurchasedProductIdentifiers.isNotEmpty) {
+      return const PurchaseResult(
+        PurchaseOutcome.pending,
+        message: '等待确认中',
+      );
+    }
+    return const PurchaseResult(
+      PurchaseOutcome.failed,
+      message: '未获得内容',
+    );
+  }
+}

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+		哐当哐当 · 隐私清单（Privacy Manifest）
+
+		⚠️ 为什么必须有这个文件：
+		   iOS 17 起，App 若使用「需要理由的 API」（Required Reason API）
+		   却未在隐私清单中声明，App Store Connect 会**拒绝上传**
+		   （"ITMS-91053: Missing API declaration"）。
+
+		⚠️ 声明的是「用了哪些受保护 API 及理由」，不是隐私政策。
+		   本 App 不收集任何用户数据（NSPrivacyCollectedDataTypes 为空），
+		   不做追踪（NSPrivacyTracking 为 false）——只有本地偏好存储。
+
+		以下声明的对应关系：
+		  · NSPrivacyAccessedAPICategoryUserDefaults
+		      ← shared_preferences_foundation（保存画质/进度/解锁缓存）
+		        理由 CA92.1：只访问 App 自己沙盒容器内的 UserDefaults
+		  · NSPrivacyAccessedAPICategoryFileTimestamp
+		      ← path_provider_foundation 与偏好存储的 plist 读写
+		        理由 C617.1：只访问 App 自己容器内文件的时间戳
+
+		注：Flutter 引擎自身已声明 FileTimestamp 与 SystemBootTime，
+		    本清单只补它未覆盖的 UserDefaults，并重复声明 FileTimestamp
+		    以保证独立完整。
+	-->
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

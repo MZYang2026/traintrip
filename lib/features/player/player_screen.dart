@@ -1,0 +1,428 @@
+// 哐当哐当 · 播放页
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../core/build_flags.dart';
+import '../../core/engine/journey_engine.dart';
+import '../../core/engine/segment_transition.dart';
+import '../../core/fx/fx_director.dart';
+import '../../core/fx/journey_event.dart';
+import '../../core/fx/weather_overlay.dart';
+import '../../core/journey/journey.dart';
+import '../../core/journey/segment.dart';
+import '../../main.dart' show prefsController, purchaseController;
+import '../settings/settings_screen.dart';
+import '../../ui/a11y.dart';
+import '../../ui/widgets/common.dart';
+import 'segment_transition_view.dart';
+import 'player_controls.dart';
+
+/// 调试快进：跳到路段内的指定时刻（毫秒）
+///
+/// ⚠️ iOS 不支持 double 型 dart-define，故用**毫秒整数**。
+/// 用 `flutter build --dart-define=SEEK_MS=124000` 传递。
+const int seekMs = int.fromEnvironment('SEEK_MS');
+
+class PlayerScreen extends StatefulWidget {
+  final Journey journey;
+
+  /// 起始路段 ID（null = 从头开始）
+  ///
+  /// 用于「继续上次观看」——从上次离开的路段继续，而非回到起点。
+  final String? startSegmentId;
+
+  /// 起始时刻（路段内秒数，默认 0）
+  final double startSeconds;
+
+  /// 是否恢复上次速度偏好
+  final bool restoreSpeed;
+
+  const PlayerScreen({
+    required this.journey,
+    this.startSegmentId,
+    this.startSeconds = 0,
+    this.restoreSpeed = true,
+    super.key,
+  });
+
+  @override
+  State<PlayerScreen> createState() => _PlayerScreenState();
+}
+
+class _PlayerScreenState extends State<PlayerScreen>
+    with SingleTickerProviderStateMixin {
+  late final JourneyEngine _engine;
+  Timer? _hideTimer;
+
+  /// 控件是否可见
+  bool _controlsVisible = true;
+
+  /// 生命周期监听（省电模式：退到后台时降级渲染）
+  ///
+  /// 首帧后才创建——构造它需要读 [A11yScope]，而 initState 阶段不允许。
+  AppLifecycleListener? _lifecycle;
+
+  /// 已接线的无障碍配置（首帧后赋值）
+  A11yConfig? _a11y;
+
+/// 旅途事件调度器
+  late final FxDirector _fx;
+
+  /// 起始路段（从「继续观看」进入时非 null）
+  late final Segment _startSegment;
+
+  /// 段落切换控制器（时长驱动 + 过渡）
+  late final SegmentTransitionController _transition;
+
+  /// 当前事件调度所对应的路段 ID
+  ///
+  /// ⚠️ 段落切换后**必须**同步更新，否则旧路段的事件
+  ///   （如进站减速）会继续作用在新画面上——
+  ///   实测出现过「画面已是 cp02，速度却仍是 cp01 的 0.41×」。
+  String? _fxSegmentId;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // ⚠️ 调试快进（--dart-define=SEEK_MS）优先级最高，用于验证事件时刻
+    final seek = seekMs / 1000.0;
+
+    // 定位起始路段：「继续观看」指定的路段 > 默认第一段
+    final segs = widget.journey.segments;
+    _startSegment =
+        segs.firstWhere(
+          (s) => s.id == widget.startSegmentId,
+          orElse: () => segs.firstOrNull!,
+        );
+    final startIndex = segs.indexOf(_startSegment);
+    final startAt = seek > 0 ? seek : widget.startSeconds;
+
+    _engine = JourneyEngine(vsync: this, startTime: startAt);
+    _engine.loadJourney(segs);
+
+    // 跳到起始路段
+    if (startIndex > 0) _engine.jumpToSegment(startIndex);
+
+    // 恢复上次速度偏好
+    if (widget.restoreSpeed) {
+      final s = prefsController.prefs.lastSpeed;
+      if (s != 1.0) _engine.setSpeed(s);
+    }
+
+    // 段落切换控制器：到段末自动切换 + 交叉淡化过渡
+    _transition = SegmentTransitionController(
+      journey: widget.journey,
+      startIndex: startIndex,
+    );
+
+    // 旅途事件调度：把事件时间轴写进引擎（darkness / speedScale）
+    _fx = FxDirector(_engine);
+    _fx.loadSegment(
+      director: JourneyEventDirector.forSegment(
+        segmentId: _startSegment.id,
+        segmentSeconds: _startSegment.durationSeconds,
+        events: _startSegment.events,
+      ),
+      startAt: startAt,
+    );
+    _fxSegmentId = _startSegment.id;
+
+    // ⚠️ 这里**不能**调用 A11yScope.of(context)——
+    // InheritedWidget 的 dependOnInheritedWidgetOfExactType 在
+    // initState 中属非法调用，会抛
+    // "dependOnInheritedWidgetOfExactType<A11yScope>() was called
+    //  before _PlayerScreenState.initState() completed"。
+    // 与 precacheImage 是同一类陷阱。正确做法：推迟到首帧之后。
+
+    // 应用用户偏好（画质等）
+    prefsController.applyTo(_engine);
+
+    // 播放进度自动保存（每 5 秒一次）
+    prefsController.startAutosave(
+      journeyId: widget.journey.id,
+      segmentId: _startSegment.id,
+      elapsedSeconds: () => _engine.elapsedSeconds,
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final a11y = A11yScope.of(context);
+      _a11y = a11y;
+      a11y.applyTo(_engine);
+      a11y.addListener(_onA11yChanged);
+      // 读取 iOS 原生的「减弱透明度」（非 iOS 走保守回落）
+      final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      a11y.refresh(reduceMotion: reduceMotion);
+      _preloadCurrentSegment();
+    });
+
+    // 省电模式：App 退到后台时降低画质。
+    // ⚠️ 这里不能碰 A11yScope，故延迟到首帧后再注册。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _lifecycle = AppLifecycleListener(
+        onInactive: () => A11yScope.of(context).setPowerSave(true),
+        onResume: () => A11yScope.of(context).setPowerSave(false),
+      );
+    });
+
+    _scheduleHide();
+  }
+
+  /// 无障碍设置变化 → 应用到引擎
+  void _onA11yChanged() {
+    if (!mounted || _a11y == null) return;
+    _a11y!.applyTo(_engine);
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    _lifecycle?.dispose();
+    _a11y?.removeListener(_onA11yChanged);
+
+    // ⚠️ 必须在此写盘：dispose 是同步的，不能 await
+    prefsController.stopAutosave(
+      journeyId: widget.journey.id,
+      segmentId: _startSegment.id,
+      elapsedSeconds: _engine.elapsedSeconds,
+    );
+
+    _fx.dispose();
+    _transition.dispose();
+    _engine.dispose();
+    super.dispose();
+  }
+
+  /// 段落切换回调：同步引擎索引与旅途事件调度器
+  ///
+  /// ⚠️ 两件事都必须做：
+  ///   1. 同步引擎的段索引——否则 `engine.currentSegment` 与实际画面不符，
+  ///      会出现「画面已是 cp03，标签仍写雅安 · 峡谷」，且预载窗口不更新。
+  ///   2. 同步事件调度——否则旧段事件（进站减速等）继续作用在新画面上，
+  ///      实测出现过「画面已是 cp02，速度却仍是 cp01 的 0.41×」。
+  void _onSegmentChanged(Segment segment, double localSeconds) {
+    // 1. 引擎段索引
+    final idx = widget.journey.segments.indexOf(segment);
+    if (idx >= 0 && idx != _engine.segmentIndex) {
+      _engine.jumpToSegment(idx);
+    }
+
+    // 2. 事件调度
+    if (segment.id == _fxSegmentId) return;
+    _fxSegmentId = segment.id;
+    _fx.loadSegment(
+      director: JourneyEventDirector.forSegment(
+        segmentId: segment.id,
+        segmentSeconds: segment.durationSeconds,
+        events: segment.events,
+      ),
+      startAt: localSeconds,
+    );
+  }
+
+  /// 打开设置页
+  void _openSettings() {
+    _hideTimer?.cancel();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(
+          controller: prefsController,
+          purchaseController: purchaseController,
+        ),
+      ),
+    );
+  }
+
+  /// 预载当前段及相邻段的素材
+  void _preloadCurrentSegment() {
+    final window = _engine.loader.window(
+      _engine.segmentIndex,
+      widget.journey.segments,
+    );
+    final files = <String>[];
+    for (final id in window) {
+      final seg = widget.journey.segments.where((s) => s.id == id).firstOrNull;
+      if (seg == null) continue;
+      for (final spec in seg.orderedLayers) {
+        files.addAll(spec.files);
+      }
+    }
+    // 静默预载，不阻塞首帧
+    for (final f in files) {
+      precacheImage(AssetImage(f), context).catchError((_) {});
+    }
+  }
+
+  /// 控件淡出：默认 3.5 秒后
+  void _scheduleHide() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(milliseconds: 3500), () {
+      if (mounted && !_engine.isPaused) {
+        setState(() => _controlsVisible = false);
+      }
+    });
+  }
+
+  void _toggleControls() {
+    setState(() => _controlsVisible = !_controlsVisible);
+    if (_controlsVisible) {
+      _scheduleHide();
+    } else {
+      _hideTimer?.cancel();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+
+    // 无障碍 + 省电：两者任一开启都应关闭近景层
+    // ⚠️ _a11y 首帧后才就绪，此时按"完整渲染"处理
+    final showForeground =
+        (_a11y == null || _a11y!.shouldRenderForeground) &&
+            _engine.shouldRenderForeground;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: GestureDetector(
+        onTap: _toggleControls,
+        // 风景为装饰性内容，屏幕阅读器跳过
+        child: ExcludeSemantics(
+          // ⚠️ 必须监听 engine.elapsed（ValueNotifier），不能监听 _engine
+          //    （ChangeNotifier）——后者每帧不通知，会让段名标签与调试面板
+          //    永久冻结（实测：段内时间一直停在 718s，段名不更新）。
+          child: ValueListenableBuilder<double>(
+            valueListenable: _engine.elapsed,
+            builder: (context, _, _) => LayoutBuilder(
+              builder: (context, box) {
+                final vw = box.maxWidth;
+                final vh = box.maxHeight;
+
+                // ⚠️ 这里**不能**推进 _transition.tick()——
+                //    外层 AnimatedBuilder 监听的是 _engine（ChangeNotifier），
+                //    而引擎每帧只更新 elapsed（ValueNotifier），
+                //    不调用 notifyListeners()，故本 builder 不会每帧重建。
+                //    时间推进交给 SegmentTransitionView 内部的
+                //    ValueListenableBuilder(engine.elapsed) 完成。
+
+                // ⚠️ 段名标签取 transition 的状态，而非 engine.currentSegment。
+                //
+                // 原因：段落切换由 SegmentTransitionController 驱动，
+                // 它有自己的索引；engine.jumpToSegment 虽在回调里同步了，
+                // 但那是"事后"动作，可能出现标签滞后一帧甚至不更新。
+                // 以 transition 为唯一真相源，标签与画面必然一致。
+                final segment = _transition.state.segment;
+
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // 1. 段落画面（过渡期间叠加新旧两段）
+                    //
+                    // ⚠️ 会车抖动作用在这一层：整体左右微移，
+                    //    模拟两车交会时的车厢晃动
+                      Transform.translate(
+                        offset: Offset(_fx.shakeOffset(3.0), 0),
+                        child: SegmentTransitionView(
+                          controller: _transition,
+                          engine: _engine,
+                          viewportWidth: vw,
+                          viewportHeight: vh,
+                          showForeground: showForeground,
+                          // ⚠️ 段落切换后同步事件调度器——
+                          //    否则旧段事件（进站减速等）会继续作用在新画面上。
+                          onSegmentChanged: _onSegmentChanged,
+                        ),
+                      ),
+
+                    // 2. 天气层（独立于风景，不随图带滚动）
+                    WeatherOverlay(
+                      kind: _fx.weather.kind,
+                      opacity: _fx.weather.opacity,
+                      shakeSeed: _engine.elapsedSeconds,
+                      // 省电模式关闭雨滴绘制
+                      rainEnabled: _a11y?.powerSave != true,
+                    ),
+
+                    // 3. 隧道黑场
+                    //
+                    // ⚠️ 必须位于图层**之上**才能遮挡；
+                    //    但**不影响**图层滚动（见 FxDirector 注释）
+                    TunnelOverlay(darkness: _engine.darkness),
+
+                    // 4. 车窗框
+                    const WindowFrame(),
+
+                    // 5. 路段标签
+                      Positioned(
+                        top: media.padding.top + 18,
+                        left: 0,
+                        right: 0,
+                        child: Center(
+                          child: AnimatedOpacity(
+                            opacity: _controlsVisible ? 1.0 : 0.0,
+                            duration: (_a11y?.reduceMotion ?? false)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 400),
+                            child: SegmentLabel(name: segment.name),
+                          ),
+                        ),
+                      ),
+
+                    // 6. 控制栏
+                    PlayerControls(
+                      engine: _engine,
+                      visible: _controlsVisible,
+                      onToggleVisibility: _scheduleHide,
+                    ),
+
+                    // 7. 设置入口
+                    // ⚠️ 平时隐藏（不打断沉浸），点击画面才随控件一起淡入
+                    if (_controlsVisible)
+                      Positioned(
+                        top: media.padding.top + 14,
+                        right: 16,
+                        child: Semantics(
+                          button: true,
+                          label: '设置',
+                          child: InkResponse(
+                            onTap: _openSettings,
+                            radius: 24,
+                            child: SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Icon(
+                                Icons.tune,
+                                color: Colors.white.withValues(alpha: 0.7),
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    // 8. 调试面板（仅 debug）
+                    if (kShowDebugPanel)
+                      DebugPanel(
+                        engine: _engine,
+                        viewportWidth: vw,
+                        fx: _fx,
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+}
+
+extension _FirstOrNull<T> on Iterable<T> {
+  T? get firstOrNull => isEmpty ? null : first;
+}

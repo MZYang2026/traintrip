@@ -1,0 +1,78 @@
+# Uncomment this line to define a global platform for your project
+# ⚠️ 从 iOS 13 提到 15：
+#    Apple 警告「Starting in April 2027, iOS apps must target 15.0 or later」。
+#    2026 年 iOS 15+ 已覆盖约 97% 用户，且代码里无 iOS 13/14 专属 API，
+#    提前改掉可以免去 2027 年再改一次 + 重新上传 + 重新提审。
+platform :ios, '15.0'
+
+# CocoaPods analytics sends network stats synchronously affecting flutter build latency.
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
+
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+  unless File.exist?(generated_xcode_build_settings_path)
+    raise "#{generated_xcode_build_settings_path} must exist. If you're running pod install manually, make sure flutter pub get is executed first"
+  end
+
+  File.foreach(generated_xcode_build_settings_path) do |line|
+    matches = line.match(/FLUTTER_ROOT\=(.*)/)
+    return matches[1].strip if matches
+  end
+  raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}. Try deleting Generated.xcconfig, then run flutter pub get"
+end
+
+require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+
+flutter_ios_podfile_setup
+
+
+# ───── RevenueCat 已移除（v1.0 无内购）─────
+#
+# ⚠️ 背景（2026-11-04 实测）：
+#    1.0 版本完全免费、不上架任何内购，但二进制里带着 RevenueCat SDK，
+#    App Review 的自动扫描据此判定「可能涉及付费数字内容」，
+#    触发 Guideline 2.1(b) 询问并拒审。
+#
+#    所以 v1.0 把 RevenueCat / PurchasesHybridCommon 两个原生 Pod 摘掉，
+#    二进制里不再有 RevenueCat.framework。
+#
+#    v2 上线内购时恢复：把
+#    脚本/_backup_v2内购/Podfile.bak 换回本文件，并重新 pod install。
+#
+
+target 'Runner' do
+  use_frameworks!
+
+  flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+
+  target 'RunnerTests' do
+    inherit! :search_paths
+  end
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    flutter_additional_ios_build_settings(target)
+
+    # ⚠️ Pods 不参与代码签名。
+    #    框架最终会被打进 Runner.app 并由主 target 统一签名，
+    #    Pod 自己再签一次会和主 target 的分发证书冲突：
+    #      "X is automatically signed for development, but a conflicting
+    #       code signing identity Apple Distribution has been manually specified"
+    target.build_configurations.each do |config|
+      config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
+      config.build_settings['CODE_SIGN_IDENTITY'] = ''
+      config.build_settings['CODE_SIGN_STYLE'] = 'Automatic'
+      config.build_settings['DEVELOPMENT_TEAM'] = 'M33U5CZPHL'
+      # 部署目标统一到 15.0（pod install 会给新 target 用 platform 的值，
+      # 但已有 target 会保留旧的 13.0，这里强制统一）
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+    end
+  end
+end

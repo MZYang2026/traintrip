@@ -1,0 +1,34 @@
+import Flutter
+import UIKit
+
+@main
+@objc class AppDelegate: FlutterAppDelegate {
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    GeneratedPluginRegistrant.register(with: self)
+
+    // 无障碍桥接：读取 iOS 的「减弱透明度」设置
+    //
+    // ⚠️ Flutter 的 MediaQueryData 只暴露 disableAnimations
+    //   （对应 Reduce Motion），Reduce Transparency 是**独立设置**，
+    //   必须走原生读取。缺失会让低视力用户面对毛玻璃底板而毫无缓解。
+    if let controller = window?.rootViewController as? FlutterViewController {
+      let channel = FlutterMethodChannel(
+        name: "kuangdang/a11y",
+        binaryMessenger: controller.binaryMessenger
+      )
+      channel.setMethodCallHandler { call, result in
+        switch call.method {
+        case "readReduceTransparency":
+          result(UIAccessibility.isReduceTransparencyEnabled)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+}

@@ -1,0 +1,423 @@
+{
+  "id": "chengdu-lhasa",
+  "name": "成都 → 拉萨",
+  "subtitle": "世界最高铁路 · 跨越四级台阶",
+  "coverImage": "cover.jpg",
+  "estimatedMinutes": 8,
+  "segments": [
+    {
+      "id": "cp01",
+      "name": "成都平原",
+      "narration": "列车驶出成都平原，稻田与果园向后退去，天际线还留着盆地边缘的轮廓。",
+      "durationMinutes": 8,
+      "baseSpeed": 1.0,
+      "layers": {
+        "skyline": {
+          "parallax": 0.04,
+          "files": [
+            "assets/lines/cd-cp01-a_001.jpg",
+            "assets/lines/cd-cp01-a_022.jpg",
+            "assets/lines/cd-cp01-a_023.jpg",
+            "assets/lines/cd-cp01-a_003.jpg",
+            "assets/lines/cd-cp01-a_011.jpg"
+          ]
+        },
+        "midground": {
+          "parallax": 0.22,
+          "files": [
+            "assets/lines/cd-cp01-b_008.jpg",
+            "assets/lines/cd-cp01-b_004.jpg",
+            "assets/lines/cd-cp01-b_006.jpg",
+            "assets/lines/cd-cp01-b_002.jpg",
+            "assets/lines/cd-cp01-b_001.jpg"
+          ]
+        },
+        "subject": {
+          "parallax": 0.8,
+          "files": [
+            "assets/lines/cd-cp01-c_004.jpg",
+            "assets/lines/cd-cp01-c_010.jpg",
+            "assets/lines/cd-cp01-c_016.jpg",
+            "assets/lines/cd-cp01-c_009.jpg",
+            "assets/lines/cd-cp01-c_001.jpg"
+          ]
+        },
+        "foreground": {
+          "parallax": 2.4,
+          "files": [
+            "assets/lines/cd-cp01-d_007.jpg",
+            "assets/lines/cd-cp01-d_010.jpg",
+            "assets/lines/cd-cp01-d_008.jpg",
+            "assets/lines/cd-cp01-d_006.jpg",
+            "assets/lines/cd-cp01-d_001.jpg"
+          ]
+        }
+      },
+      "events": [
+        {
+          "type": "passing",
+          "at": 0.08,
+          "duration": 7,
+          "fade": 1.5
+        },
+        {
+          "type": "station",
+          "at": 0.26,
+          "duration": 26,
+          "fade": 5.0
+        },
+        {
+          "type": "passing",
+          "at": 0.47,
+          "duration": 6,
+          "fade": 1.2
+        },
+        {
+          "type": "station",
+          "at": 0.63,
+          "duration": 22,
+          "fade": 4.5
+        },
+        {
+          "type": "passing",
+          "at": 0.78,
+          "duration": 8,
+          "fade": 1.5
+        },
+        {
+          "type": "passing",
+          "at": 0.92,
+          "duration": 6,
+          "fade": 1.2
+        }
+      ]
+    },
+    {
+      "id": "cp02",
+      "name": "雅安 · 峡谷",
+      "durationMinutes": 12,
+      "baseSpeed": 1.0,
+      "narration": "雨雾笼着夹岸的山",
+      "layers": {
+        "skyline": {
+          "files": [
+            "assets/lines/cd-cp02-a_001.jpg",
+            "assets/lines/cd-cp02-a_002.jpg",
+            "assets/lines/cd-cp02-a_003.jpg",
+            "assets/lines/cd-cp02-a_004.jpg",
+            "assets/lines/cd-cp02-a_005.jpg"
+          ],
+          "parallax": 0.04
+        },
+        "midground": {
+          "files": [
+            "assets/lines/cd-cp02-b_001.jpg",
+            "assets/lines/cd-cp02-b_002.jpg",
+            "assets/lines/cd-cp02-b_003.jpg",
+            "assets/lines/cd-cp02-b_004.jpg",
+            "assets/lines/cd-cp02-b_005.jpg"
+          ],
+          "parallax": 0.22
+        },
+        "subject": {
+          "files": [
+            "assets/lines/cd-cp02-c_001.jpg",
+            "assets/lines/cd-cp02-c_002.jpg",
+            "assets/lines/cd-cp02-c_003.jpg",
+            "assets/lines/cd-cp02-c_004.jpg",
+            "assets/lines/cd-cp02-c_005.jpg"
+          ],
+          "parallax": 0.8
+        },
+        "foreground": {
+          "files": [
+            "assets/lines/cd-cp02-d_001.jpg",
+            "assets/lines/cd-cp02-d_002.jpg",
+            "assets/lines/cd-cp02-d_003.jpg",
+            "assets/lines/cd-cp02-d_004.jpg",
+            "assets/lines/cd-cp02-d_005.jpg"
+          ],
+          "parallax": 2.4
+        }
+      },
+      "events": [
+        {
+          "type": "station",
+          "at": 0.15,
+          "duration": 30,
+          "fade": 6.0
+        },
+        {
+          "type": "tunnel",
+          "at": 0.38,
+          "duration": 20,
+          "fade": 4.0
+        },
+        {
+          "type": "passing",
+          "at": 0.62,
+          "duration": 8,
+          "fade": 1.5
+        },
+        {
+          "type": "tunnel",
+          "at": 0.82,
+          "duration": 16,
+          "fade": 3.5
+        },
+        {
+          "type": "passing",
+          "at": 0.94,
+          "duration": 7,
+          "fade": 1.4
+        }
+      ]
+    },
+    {
+      "id": "cp03",
+      "name": "康定 · 高原",
+      "durationMinutes": 10,
+      "baseSpeed": 1.15,
+      "narration": "雪山在窗外缓缓铺开",
+      "layers": {
+        "skyline": {
+          "files": [
+            "assets/lines/cd-cp03-a_001.jpg",
+            "assets/lines/cd-cp03-a_002.jpg",
+            "assets/lines/cd-cp03-a_003.jpg",
+            "assets/lines/cd-cp03-a_004.jpg",
+            "assets/lines/cd-cp03-a_005.jpg"
+          ],
+          "parallax": 0.04
+        },
+        "midground": {
+          "files": [
+            "assets/lines/cd-cp03-b_001.jpg",
+            "assets/lines/cd-cp03-b_002.jpg",
+            "assets/lines/cd-cp03-b_003.jpg",
+            "assets/lines/cd-cp03-b_004.jpg",
+            "assets/lines/cd-cp03-b_005.jpg"
+          ],
+          "parallax": 0.22
+        },
+        "subject": {
+          "files": [
+            "assets/lines/cd-cp03-c_001.jpg",
+            "assets/lines/cd-cp03-c_002.jpg",
+            "assets/lines/cd-cp03-c_003.jpg",
+            "assets/lines/cd-cp03-c_004.jpg",
+            "assets/lines/cd-cp03-c_005.jpg"
+          ],
+          "parallax": 0.8
+        },
+        "foreground": {
+          "files": [
+            "assets/lines/cd-cp03-d_001.jpg",
+            "assets/lines/cd-cp03-d_002.jpg",
+            "assets/lines/cd-cp03-d_003.jpg",
+            "assets/lines/cd-cp03-d_004.jpg",
+            "assets/lines/cd-cp03-d_005.jpg"
+          ],
+          "parallax": 2.4,
+          "band": [
+            0.92,
+            1.0
+          ]
+        }
+      },
+      "events": [
+        {
+          "type": "passing",
+          "at": 0.12,
+          "duration": 7,
+          "fade": 1.5
+        },
+        {
+          "type": "passing",
+          "at": 0.33,
+          "duration": 6,
+          "fade": 1.2
+        },
+        {
+          "type": "station",
+          "at": 0.55,
+          "duration": 24,
+          "fade": 5.0
+        },
+        {
+          "type": "passing",
+          "at": 0.76,
+          "duration": 8,
+          "fade": 1.5
+        },
+        {
+          "type": "passing",
+          "at": 0.92,
+          "duration": 6,
+          "fade": 1.2
+        }
+      ]
+    },
+    {
+      "id": "cp04",
+      "name": "林芝 · 峡谷森林",
+      "durationMinutes": 11,
+      "baseSpeed": 1.05,
+      "narration": "云在森林上空走动",
+      "layers": {
+        "skyline": {
+          "files": [
+            "assets/lines/cd-cp04-a_001.jpg",
+            "assets/lines/cd-cp04-a_002.jpg",
+            "assets/lines/cd-cp04-a_003.jpg",
+            "assets/lines/cd-cp04-a_004.jpg",
+            "assets/lines/cd-cp04-a_005.jpg"
+          ],
+          "parallax": 0.04
+        },
+        "midground": {
+          "files": [
+            "assets/lines/cd-cp04-b_001.jpg",
+            "assets/lines/cd-cp04-b_002.jpg",
+            "assets/lines/cd-cp04-b_003.jpg",
+            "assets/lines/cd-cp04-b_004.jpg",
+            "assets/lines/cd-cp04-b_005.jpg"
+          ],
+          "parallax": 0.22
+        },
+        "subject": {
+          "files": [
+            "assets/lines/cd-cp04-c_001.jpg",
+            "assets/lines/cd-cp04-c_002.jpg",
+            "assets/lines/cd-cp04-c_003.jpg",
+            "assets/lines/cd-cp04-c_004.jpg",
+            "assets/lines/cd-cp04-c_005.jpg"
+          ],
+          "parallax": 0.8
+        },
+        "foreground": {
+          "files": [
+            "assets/lines/cd-cp04-d_001.jpg",
+            "assets/lines/cd-cp04-d_002.jpg",
+            "assets/lines/cd-cp04-d_003.jpg",
+            "assets/lines/cd-cp04-d_004.jpg",
+            "assets/lines/cd-cp04-d_005.jpg"
+          ],
+          "parallax": 2.4
+        }
+      },
+      "events": [
+        {
+          "type": "tunnel",
+          "at": 0.1,
+          "duration": 18,
+          "fade": 4.0
+        },
+        {
+          "type": "passing",
+          "at": 0.3,
+          "duration": 7,
+          "fade": 1.5
+        },
+        {
+          "type": "tunnel",
+          "at": 0.48,
+          "duration": 22,
+          "fade": 4.5
+        },
+        {
+          "type": "station",
+          "at": 0.68,
+          "duration": 26,
+          "fade": 5.5
+        },
+        {
+          "type": "tunnel",
+          "at": 0.88,
+          "duration": 15,
+          "fade": 3.5
+        }
+      ]
+    },
+    {
+      "id": "cp05",
+      "name": "拉萨 · 河谷",
+      "durationMinutes": 10,
+      "baseSpeed": 0.95,
+      "narration": "到站了",
+      "layers": {
+        "skyline": {
+          "files": [
+            "assets/lines/cd-cp05-a_001.jpg",
+            "assets/lines/cd-cp05-a_002.jpg",
+            "assets/lines/cd-cp05-a_003.jpg",
+            "assets/lines/cd-cp05-a_004.jpg",
+            "assets/lines/cd-cp05-a_005.jpg"
+          ],
+          "parallax": 0.04
+        },
+        "midground": {
+          "files": [
+            "assets/lines/cd-cp05-b_001.jpg",
+            "assets/lines/cd-cp05-b_002.jpg",
+            "assets/lines/cd-cp05-b_003.jpg",
+            "assets/lines/cd-cp05-b_004.jpg",
+            "assets/lines/cd-cp05-b_005.jpg"
+          ],
+          "parallax": 0.22
+        },
+        "subject": {
+          "files": [
+            "assets/lines/cd-cp05-c_001.jpg",
+            "assets/lines/cd-cp05-c_002.jpg",
+            "assets/lines/cd-cp05-c_003.jpg",
+            "assets/lines/cd-cp05-c_004.jpg",
+            "assets/lines/cd-cp05-c_005.jpg"
+          ],
+          "parallax": 0.8
+        },
+        "foreground": {
+          "files": [
+            "assets/lines/cd-cp05-d_001.jpg",
+            "assets/lines/cd-cp05-d_002.jpg",
+            "assets/lines/cd-cp05-d_003.jpg",
+            "assets/lines/cd-cp05-d_004.jpg",
+            "assets/lines/cd-cp05-d_005.jpg"
+          ],
+          "parallax": 2.4
+        }
+      },
+      "events": [
+        {
+          "type": "passing",
+          "at": 0.14,
+          "duration": 7,
+          "fade": 1.5
+        },
+        {
+          "type": "tunnel",
+          "at": 0.35,
+          "duration": 16,
+          "fade": 3.5
+        },
+        {
+          "type": "passing",
+          "at": 0.58,
+          "duration": 6,
+          "fade": 1.2
+        },
+        {
+          "type": "station",
+          "at": 0.85,
+          "duration": 40,
+          "fade": 9.0
+        }
+      ]
+    }
+  ],
+  "transitions": {
+    "type": "crossfade",
+    "durationSeconds": 2.5
+  },
+  "free": true
+}

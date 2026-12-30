@@ -1,0 +1,54 @@
+name: kuangdang
+description: "哐当哐当 · 车窗风景App —— 在行驶列车的车窗里，看变换的风景。"
+publish_to: 'none'
+
+version: 1.0.0+3
+
+environment:
+  sdk: ^3.10.7
+
+# ---- 运行时依赖 ----
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # 内购（RevenueCat）—— 2026-10-22 启用
+  # ⚠️ 必须用 entitlement 判断，不要用 product ID
+  # ⚠️ purchases_flutter 已移除（v1.0 无内购）
+  #    RevenueCat SDK 留在二进制里会让 App Review 判定涉及付费数字内容，
+  #    触发 Guideline 2.1(b) 拒审。恢复见
+  #    脚本/_backup_v2内购/pubspec.yaml.bak
+
+  # 本地持久化（内购状态、解锁记录）
+  shared_preferences: ^2.3.0
+  path_provider: ^2.1.0
+
+  # 图片缓存管理（4 层视差的素材加载）
+  # ⚠️ 已移除：素材全部随包发布，无远程下载需求
+  #    若 v2.0 引入素材包下载（省包体），届时再加回
+# flutter_cache_manager: ^3.3.0
+
+  # iOS 风格图标（可选）
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  # ---- 素材目录 ----
+  # 结构与 素材/ 目录一一对应，便于同步
+  # 命名规范：{线路ID}-{路段ID}-{层字母}_{序号}.jpg
+  # 例：cd-cp01-c_03.jpg
+  assets:
+    - assets/journeys/
+    - assets/lines/
+
+# ---- 关键约束（与开发文档一致）----
+# 1. lib/core/ 不得 import package:flutter/material.dart —— 保证可单测
+# 2. 4 层视差必须共用单Ticker（JourneyEngine），避免层间相位漂移
+# 3. 图带长度 kLoopMultiplier = 2.5（A 层循环周期 122s）
+# 4. Android 必须 target API 36（Android 16）—— Google Play 2026-08-31 起的硬性要求

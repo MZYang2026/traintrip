@@ -1,0 +1,109 @@
+// 哐当哐当 · 无障碍与画质管理
+//
+// ⚠️ 本模块解决一个此前被忽略的问题：
+//   Flutter 的 `MediaQueryData` **只暴露 disableAnimations**
+//   （对应 iOS 的 Reduce Motion /「减弱动态效果」），
+//   但 iOS 还有一个**独立设置**——Reduce Transparency
+//   （「减弱透明度」），Flutter 并没有对应 API，
+//   必须走 Platform Channel 读取原生值。
+//
+// 此前 player_controls.dart 里写的是：
+//     final reduceTransparency = media.disableAnimations;
+// 这把「减弱透明度」错误地等同于「减弱动态效果」——
+// 用户只开了透明度设置时，App 完全无响应。
+//
+// 本模块通过 iOS 原生桥接读取真实值，
+// 并在非 iOS 平台回落到保守默认（视为开启透明度降低）。
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../core/engine/journey_engine.dart';
+
+/// 无障碍与画质状态（InheritedWidget 下发）
+class A11yConfig extends ChangeNotifier {
+  /// 系统「减弱动态效果」——Flutter 原生支持
+  bool _reduceMotion = false;
+
+  /// 系统「减弱透明度」——需 Platform Channel（iOS 独有）
+  bool _reduceTransparency = false;
+
+  /// 省电模式（低电量或 App 退到后台）
+  bool _powerSave = false;
+
+  bool get reduceMotion => _reduceMotion;
+  bool get reduceTransparency => _reduceTransparency;
+  bool get powerSave => _powerSave;
+
+  /// 引擎是否应渲染近景层
+  ///
+  /// 减弱动态效果或省电模式时关闭。
+  bool get shouldRenderForeground => !_reduceMotion && !_powerSave;
+
+  /// 引擎画质档位
+  RenderQuality get quality =>
+      _powerSave ? RenderQuality.reduced : RenderQuality.full;
+
+  Future<void> refresh({bool reduceMotion = false}) async {
+    _reduceMotion = reduceMotion;
+    final t = await PlatformBridge.readReduceTransparency();
+    if (t == _reduceTransparency) return;
+    _reduceTransparency = t;
+    notifyListeners();
+  }
+
+  void setPowerSave(bool v) {
+    if (v == _powerSave) return;
+    _powerSave = v;
+    notifyListeners();
+  }
+
+  /// 把状态应用到引擎
+  void applyTo(JourneyEngine engine) {
+    engine
+      ..setVerticalMotionEnabled(!_reduceMotion)
+      ..setQualityLevel(quality);
+  }
+}
+
+/// 原生桥接
+class PlatformBridge {
+  static const _channel = MethodChannel('kuangdang/a11y');
+
+  /// 读取 iOS 的 `UIAccessibility.isReduceTransparencyEnabled`
+  ///
+  /// ⚠️ 非 iOS 平台（Android/测试）回落到 `true`——
+  /// 保守策略：宁可少用半透明，也别让低视力用户面对毛玻璃。
+  static Future<bool> readReduceTransparency() async {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return true;
+    try {
+      return await _channel.invokeMethod<bool>('readReduceTransparency') ?? true;
+    } on MissingPluginException {
+      // 原生侧未注册（如热重载/单元测试）→ 保守默认
+      debugPrint('⚠️ a11y channel 未就绪，reduceTransparency 回落到 true');
+      return true;
+    } on PlatformException catch (e) {
+      debugPrint('⚠️ 读取 reduceTransparency 失败：${e.message}');
+      return true;
+    }
+  }
+}
+
+/// 下发 [A11yConfig]
+class A11yScope extends InheritedNotifier<A11yConfig> {
+  const A11yScope({
+    required A11yConfig config,
+    required super.child,
+    super.key,
+  }) : super(notifier: config);
+
+  static A11yConfig of(BuildContext context) {
+    final scope =
+        context.dependOnInheritedWidgetOfExactType<A11yScope>();
+    assert(scope != null, 'A11yScope 缺失，请在 MaterialApp 内包裹');
+    return scope!.notifier!;
+  }
+}
