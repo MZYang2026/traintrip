@@ -1,4 +1,4 @@
-// G6：章节导航、路段列表与完播后再次观看
+// G6：章节导航、路段列表与完播后再次出发
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -215,7 +215,7 @@ void main() {
     expect(find.text('剩余 10:00'), findsOneWidget);
   });
 
-  testWidgets('G6 播完最后一段显示再次观看，点击后从第一段重播', (tester) async {
+  testWidgets('G6 播完最后一段显示抵达页，点击再次出发从第一段重播', (tester) async {
     await _enterPlayer(tester, _journey(minutes: 1, count: 1));
     final controls = find.byType(PlayerControls);
     final engine = tester.widget<PlayerControls>(controls).engine;
@@ -225,15 +225,21 @@ void main() {
     await tester.pump();
     await tester.pump();
 
+    // G12：抵达后先停顿 0.4 s，再 0.8 s 淡入抵达页
+    expect(find.text('全程已看完'), findsNothing, reason: '抵达瞬间尚未显示卡片');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+
     expect(find.text('全程已看完'), findsOneWidget);
-    expect(find.text('再次观看'), findsOneWidget);
+    expect(find.text('再次出发'), findsOneWidget);
     expect(engine.isPaused, isTrue, reason: '完播后应停在终点');
     expect(
       prefsController.prefs.memory.statusFor(_journeyId, 's1'),
       SegmentWatchStatus.completed,
     );
 
-    await tester.tap(find.text('再次观看'));
+    await tester.tap(find.text('再次出发'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 

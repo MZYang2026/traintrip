@@ -55,9 +55,22 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final JourneyEngine _engine;
   Timer? _hideTimer;
+
+  /// 已抵达终点（立即置位，含 0.4 s 停顿与卡片淡入阶段）
+  ///
+  /// 与 [_showCompletion] 分开：抵达瞬间就停止响应背景点击与控件唤出，
+  /// 卡片到 0.4 s 后才挂载并开始 0.8 s 淡入。
+  bool _arrived = false;
+
+  /// 抵达页 0.8 s 淡入控制器
+  late final AnimationController _arrivalController;
+  late final Animation<double> _arrivalOpacity;
+
+  /// 抵达后 0.4 s 停顿计时器
+  Timer? _arrivalTimer;
 
   /// 控件是否可见
   bool _controlsVisible = true;
@@ -79,7 +92,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// 过渡期间点了暂停：等过渡走完到稳定画面后再真正暂停
   bool _pauseAfterTransition = false;
 
-  /// 是否显示全程完播卡片（提供「再次观看」等操作）
+  /// 抵达页是否已开始显示（0.4 s 停顿结束后为 true）
   bool _showCompletion = false;
 
   /// 完播回调是否已排队（避免每帧重复调度）
@@ -118,6 +131,15 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
   void initState() {
     super.initState();
+
+    _arrivalController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    );
+    _arrivalOpacity = CurvedAnimation(
+      parent: _arrivalController,
+      curve: Curves.easeOutCubic,
+    );
 
     // ⚠️ 调试快进（--dart-define=SEEK_MS）优先级最高，用于验证事件时刻
     final seek = seekMs / 1000.0;
@@ -241,10 +263,11 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// 引擎状态变化（主要是暂停/继续）→ 同步屏幕常亮
   void _onEngineChanged() => _syncKeepAwake();
 
-  /// 只在「前台且正在播放」时保持屏幕常亮
+  /// 只在「前台且正在播放」时保持屏幕常亮（抵达终点后强制关闭）
   void _syncKeepAwake() {
     if (!mounted) return;
-    final shouldKeep = _inForeground && !_engine.isPaused && !_exiting;
+    final shouldKeep =
+        _inForeground && !_engine.isPaused && !_exiting && !_arrived;
     if (shouldKeep == _keepAwakeOn) return;
     _keepAwakeOn = shouldKeep;
     KeepAwake.setEnabled(shouldKeep);
@@ -269,7 +292,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       _engine.setPaused(true);
     }
     // 暂停后让控件保持可见，用户回来能直接看到「继续」
-    if (!_controlsVisible || _showHint) {
+    // 已抵达终点时不重新唤出控件（抵达页接管画面）
+    if (!_arrived && (!_controlsVisible || _showHint)) {
       setState(() {
         _controlsVisible = true;
         _showHint = false;
@@ -283,7 +307,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (!mounted) return;
     A11yScope.of(context).setPowerSave(false);
     _inForeground = true;
-    if (!_controlsVisible) {
+    if (!_arrived && !_controlsVisible) {
       setState(() => _controlsVisible = true);
     }
     _syncKeepAwake();
@@ -325,6 +349,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   void dispose() {
     _hideTimer?.cancel();
     _hintTimer?.cancel();
+    _arrivalTimer?.cancel();
+    _arrivalController.dispose();
     _lifecycle?.dispose();
     _a11y?.removeListener(_onA11yChanged);
     _engine.removeListener(_onEngineChanged);
@@ -343,6 +369,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// 暂停/继续：过渡中先走完过渡到稳定画面，再真正暂停
   void _togglePause() {
+    if (_arrived) return;
     if (_pauseAfterTransition) {
       // 过渡中再次点击 = 取消待暂停，继续正常播放
       setState(() => _pauseAfterTransition = false);
@@ -517,21 +544,25 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   /// 末段进入完播状态时由 SegmentTransitionView 在 build 内回调，
-  /// 这里只排队，等帧末再暂停引擎并显示卡片。
+  /// 这里只排队，等帧末再暂停引擎并进入抵达状态。
   void _maybeScheduleCompletion() {
-    if (_showCompletion || _completionPending) return;
+    if (_arrived || _showCompletion || _completionPending) return;
     _completionPending = true;
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _handleJourneyCompleted(),
     );
   }
 
-  /// 到达线路终点：暂停、记录完播并展示「再次观看」卡片
+  /// 到达线路终点（G12）：暂停、保存完播、关闭常亮，
+  /// 停留终点画面 0.4 s 后让抵达页 0.8 s 淡入。
   void _handleJourneyCompleted() {
     _completionPending = false;
-    if (!mounted || _showCompletion) return;
+    if (!mounted || _arrived || _showCompletion) return;
     final seg = widget.journey.segments.last;
     _hideTimer?.cancel();
+    _hintTimer?.cancel();
+    _hintTimer = null;
+    _pauseAfterTransition = false;
     _engine.setPaused(true);
     prefsController.recordProgressNow(
       journeyId: widget.journey.id,
@@ -541,37 +572,57 @@ class _PlayerScreenState extends State<PlayerScreen>
       persist: true,
     );
     setState(() {
-      _showCompletion = true;
+      _arrived = true;
       _controlsVisible = false;
+      _showHint = false;
+    });
+    _syncKeepAwake();
+
+    // 停顿 0.4 s 后卡片 0.8 s 淡入（抵达页挂载后由 FadeTransition 驱动）
+    _arrivalTimer?.cancel();
+    _arrivalTimer = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted || !_arrived) return;
+      setState(() => _showCompletion = true);
+      _arrivalController.forward(from: 0);
     });
   }
 
-  /// 完播后再次观看：从第一段开头重新播放
+  /// 清空抵达状态（再次出发 / 从抵达页选择路段前调用）
+  void _resetArrival() {
+    _arrivalTimer?.cancel();
+    _arrivalTimer = null;
+    _arrivalController.reset();
+    _arrived = false;
+    _showCompletion = false;
+    _completionPending = false;
+    _pauseAfterTransition = false;
+  }
+
+  /// 抵达页「再次出发」：从第一段开头重新播放
   void _replayJourney() {
     if (widget.journey.segments.isEmpty) return;
+    _resetArrival();
     setState(() {
-      _showCompletion = false;
-      _completionPending = false;
-      _pauseAfterTransition = false;
       _controlsVisible = true;
     });
     _jumpToSegment(0);
     _engine.setPaused(false);
+    _syncKeepAwake();
     _scheduleHide();
   }
 
-  /// 完播卡片上选择路段
+  /// 抵达页「选择路段」
   Future<void> _chooseSegmentFromCompletion() async {
     final selected = await _openChapterSheet();
     if (!mounted || selected == null) return;
     final start = _startSecondsFor(selected);
+    _resetArrival();
     setState(() {
-      _showCompletion = false;
-      _completionPending = false;
       _controlsVisible = true;
     });
     _jumpToSegment(selected, startSeconds: start);
     _engine.setPaused(false);
+    _syncKeepAwake();
     _scheduleHide();
   }
 
@@ -643,6 +694,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _toggleControls() {
+    // 抵达后卡片接管画面，点击背景不再唤出控件
+    if (_arrived || _showCompletion) return;
     final next = !_controlsVisible;
     if (next) {
       _hintTimer?.cancel();
@@ -716,7 +769,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                     ? transState.previousSeconds
                     : transState.localSeconds;
 
-                final controlsVisible = _controlsVisible && !_showCompletion;
+                final controlsVisible =
+                    _controlsVisible && !_arrived && !_showCompletion;
 
                 return Stack(
                   fit: StackFit.expand,
@@ -864,13 +918,16 @@ class _PlayerScreenState extends State<PlayerScreen>
                         fx: _fx,
                       ),
 
-                    // 9. 完播卡片（最上层，拦截背后点击）
+                    // 9. 抵达页（最上层；抵达瞬间先由 _arrived 拦截背景点击，
+                    //    0.4 s 停顿后挂载卡片并开始 0.8 s 淡入）
                     if (_showCompletion)
                       Positioned.fill(
-                        child: _CompletionOverlay(
-                          journeyName: widget.journey.name,
-                          segmentCount: segs.length,
-                          onReplay: _replayJourney,
+                        child: _ArrivalOverlay(
+                          journey: widget.journey,
+                          opacity: _arrivalOpacity,
+                          visible: _showCompletion,
+                          reduceMotion: _a11y?.reduceMotion ?? false,
+                          onRestart: _replayJourney,
                           onChooseSegment: _chooseSegmentFromCompletion,
                           onExit: _exitPlayer,
                         ),
@@ -1038,122 +1095,281 @@ String _formatClock(double seconds) {
   return '$m:${s.toString().padLeft(2, '0')}';
 }
 
-/// 全程完播卡片
-class _CompletionOverlay extends StatelessWidget {
-  final String journeyName;
-  final int segmentCount;
-  final VoidCallback onReplay;
+/// 抵达页（G12）：终点停留后 0.4 s 挂载，0.8 s 淡入
+///
+/// 三个入口：再次出发 / 选择路段 / 返回线路。
+/// 挂载瞬间即拦截背景点击（避免抵达后误唤出播放控件）。
+class _ArrivalOverlay extends StatelessWidget {
+  final Journey journey;
+  final Animation<double> opacity;
+  final bool visible;
+  final bool reduceMotion;
+  final VoidCallback onRestart;
   final VoidCallback onChooseSegment;
   final VoidCallback onExit;
 
-  const _CompletionOverlay({
-    required this.journeyName,
-    required this.segmentCount,
-    required this.onReplay,
+  const _ArrivalOverlay({
+    required this.journey,
+    required this.opacity,
+    required this.visible,
+    required this.reduceMotion,
+    required this.onRestart,
     required this.onChooseSegment,
     required this.onExit,
   });
 
+  /// 从线路名取终点（"成都 → 拉萨" → "拉萨"；无箭头时回退为整名）
+  String get _destination {
+    final parts = journey.name.split('→');
+    final last = parts.last.trim();
+    return last.isEmpty ? journey.name : last;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
+    final accent = Theme.of(context).colorScheme.primary;
+    final count = journey.segments.length;
+    final minutes = journey.estimatedMinutes;
+    final meta = '${journey.name} · $count 个路段 · 全程约 $minutes 分钟';
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {},
-      child: ColoredBox(
-        color: Colors.black.withValues(alpha: 0.62),
-        child: Center(
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 360),
-            padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
-            decoration: BoxDecoration(
-              color: const Color(0xF2161616),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white12),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black54,
-                  blurRadius: 24,
-                  offset: Offset(0, 10),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '全程已看完',
-                  style: TextStyle(
-                    color: primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 2,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '已抵达终点',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 2,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '$journeyName · $segmentCount 个路段',
-                  style: const TextStyle(color: Colors.white54, fontSize: 12),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    TextButton(
-                      onPressed: onExit,
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white54,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 8),
-                        minimumSize: const Size(0, 40),
-                      ),
-                      child: const Text('返回线路', style: TextStyle(fontSize: 12)),
+    // 减弱动态效果：保留透明度淡入（不产生位移），避免位移动画
+    final slideOffset = reduceMotion ? 0.0 : 10.0;
+
+    return IgnorePointer(
+      ignoring: !visible,
+      child: ExcludeSemantics(
+        excluding: !visible,
+        child: FadeTransition(
+          key: const ValueKey('arrivalFade'),
+          opacity: opacity,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {},
+            child: ColoredBox(
+              color: Colors.black.withValues(alpha: 0.72),
+              child: SafeArea(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 24,
                     ),
-                    TextButton(
-                      onPressed: onChooseSegment,
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white70,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 8),
-                        minimumSize: const Size(0, 40),
-                      ),
-                      child: const Text('选择路段', style: TextStyle(fontSize: 12)),
-                    ),
-                    const SizedBox(width: 6),
-                    FilledButton(
-                      onPressed: onReplay,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: primary,
-                        foregroundColor: Colors.black,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 18, vertical: 10),
-                        minimumSize: const Size(0, 40),
-                      ),
-                      child: const Text(
-                        '再次观看',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 380),
+                      child: AnimatedBuilder(
+                        animation: opacity,
+                        builder: (context, child) {
+                          final t = opacity.value.clamp(0.0, 1.0);
+                          return Transform.translate(
+                            offset: Offset(0, (1 - t) * slideOffset),
+                            child: child,
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(24, 26, 24, 20),
+                          decoration: BoxDecoration(
+                            color: const Color(0xF2161616),
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: Colors.white12),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black54,
+                                blurRadius: 28,
+                                offset: Offset(0, 12),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 56,
+                                height: 56,
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(alpha: 0.14),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: accent.withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.flag_rounded,
+                                  color: accent,
+                                  size: 28,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                '全程已看完',
+                                style: TextStyle(
+                                  color: accent,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  letterSpacing: 2,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  '已抵达$_destination',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w400,
+                                    letterSpacing: 1.5,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                meta,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 12,
+                                  height: 1.5,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  _ArrivalChip(
+                                    icon: Icons.check_circle_rounded,
+                                    label: '$count / $count 路段',
+                                    accent: accent,
+                                  ),
+                                  _ArrivalChip(
+                                    icon: Icons.schedule_rounded,
+                                    label: '约 $minutes 分钟',
+                                    accent: accent,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 20),
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  onPressed: onRestart,
+                                  icon: const Icon(
+                                    Icons.replay_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text(
+                                    '再次出发',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 1,
+                                    ),
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: accent,
+                                    foregroundColor: Colors.black,
+                                    minimumSize: const Size.fromHeight(48),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: onChooseSegment,
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: Colors.white70,
+                                        side: const BorderSide(
+                                          color: Colors.white24,
+                                        ),
+                                        minimumSize: const Size(0, 46),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        '选择路段',
+                                        style: TextStyle(fontSize: 13),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: onExit,
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: Colors.white54,
+                                        side: const BorderSide(
+                                          color: Colors.white12,
+                                        ),
+                                        minimumSize: const Size(0, 46),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        '返回线路',
+                                        style: TextStyle(fontSize: 13),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 抵达页信息标签
+class _ArrivalChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color accent;
+
+  const _ArrivalChip({
+    required this.icon,
+    required this.label,
+    required this.accent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: accent),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white70, fontSize: 11),
+          ),
+        ],
       ),
     );
   }
