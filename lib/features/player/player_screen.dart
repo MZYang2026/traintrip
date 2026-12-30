@@ -59,6 +59,12 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// 控件是否可见
   bool _controlsVisible = true;
 
+  /// 是否正在退出（防止连点重复 pop）
+  bool _exiting = false;
+
+  /// 退出前是否已写盘（避免 pop 与 dispose 重复保存）
+  bool _progressSaved = false;
+
   /// 生命周期监听（省电模式：退到后台时降级渲染）
   ///
   /// 首帧后才创建——构造它需要读 [A11yScope]，而 initState 阶段不允许。
@@ -141,10 +147,15 @@ class _PlayerScreenState extends State<PlayerScreen>
     prefsController.applyTo(_engine);
 
     // 播放进度自动保存（每 5 秒一次）
+    //
+    // ⚠️ 路段与时间必须取**当前**段落状态：
+    //   旧写法固定用 _startSegment.id + 引擎总时长，
+    //   自动换段后会把「cp02 第 30 秒」错记成「cp01 第 800 秒」。
     prefsController.startAutosave(
       journeyId: widget.journey.id,
       segmentId: _startSegment.id,
-      elapsedSeconds: () => _engine.elapsedSeconds,
+      segmentIdProvider: () => _transition.state.segment.id,
+      elapsedSeconds: () => _transition.state.localSeconds,
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -178,6 +189,37 @@ class _PlayerScreenState extends State<PlayerScreen>
     _a11y!.applyTo(_engine);
   }
 
+  /// 保存当前进度（当前路段 + 段内秒数）
+  void _saveProgress() {
+    if (_progressSaved) return;
+    _progressSaved = true;
+    final state = _transition.state;
+    prefsController.stopAutosave(
+      journeyId: widget.journey.id,
+      segmentId: state.segment.id,
+      elapsedSeconds: state.localSeconds,
+    );
+  }
+
+  /// 显式退出播放：暂停 → 保存进度 → 返回上一页
+  void _exitPlayer() {
+    if (_exiting) return;
+    _exiting = true;
+    _hideTimer?.cancel();
+    _engine.setPaused(true);
+    _saveProgress();
+
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+    } else {
+      // 调试直达播放页（无上一页）时不要卡死
+      _exiting = false;
+      _progressSaved = false;
+      _engine.setPaused(false);
+    }
+  }
+
   @override
   void dispose() {
     _hideTimer?.cancel();
@@ -185,11 +227,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _a11y?.removeListener(_onA11yChanged);
 
     // ⚠️ 必须在此写盘：dispose 是同步的，不能 await
-    prefsController.stopAutosave(
-      journeyId: widget.journey.id,
-      segmentId: _startSegment.id,
-      elapsedSeconds: _engine.elapsedSeconds,
-    );
+    _saveProgress();
 
     _fx.dispose();
     _transition.dispose();
@@ -225,9 +263,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   /// 打开设置页
-  void _openSettings() {
+  Future<void> _openSettings() async {
     _hideTimer?.cancel();
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => SettingsScreen(
           controller: prefsController,
@@ -235,6 +273,8 @@ class _PlayerScreenState extends State<PlayerScreen>
         ),
       ),
     );
+    // 关闭设置返回播放页后恢复自动隐藏，避免控件一直停留
+    if (mounted && _controlsVisible) _scheduleHide();
   }
 
   /// 预载当前段及相邻段的素材
@@ -373,36 +413,49 @@ class _PlayerScreenState extends State<PlayerScreen>
                       ),
 
                     // 6. 控制栏
-                    PlayerControls(
-                      engine: _engine,
-                      visible: _controlsVisible,
-                      onToggleVisibility: _scheduleHide,
-                    ),
-
-                    // 7. 设置入口
-                    // ⚠️ 平时隐藏（不打断沉浸），点击画面才随控件一起淡入
-                    if (_controlsVisible)
-                      Positioned(
-                        top: media.padding.top + 14,
-                        right: 16,
-                        child: Semantics(
-                          button: true,
-                          label: '设置',
-                          child: InkResponse(
-                            onTap: _openSettings,
-                            radius: 24,
-                            child: SizedBox(
-                              width: 44,
-                              height: 44,
-                              child: Icon(
-                                Icons.tune,
-                                color: Colors.white.withValues(alpha: 0.7),
-                                size: 22,
-                              ),
-                            ),
-                          ),
+                    //
+                    // ⚠️ 隐藏时必须同时忽略触控与无障碍焦点：
+                    //    AnimatedOpacity 只改透明度，控件仍留在命中测试树里，
+                    //    用户点画面底部想要唤出控件，反而会误触看不见的
+                    //    暂停/加速按钮。IgnorePointer 解决误触，
+                    //    ExcludeSemantics 防止 VoiceOver 读到不可见按钮。
+                    IgnorePointer(
+                      ignoring: !_controlsVisible,
+                      child: ExcludeSemantics(
+                        excluding: !_controlsVisible,
+                        child: PlayerControls(
+                          engine: _engine,
+                          visible: _controlsVisible,
+                          onToggleVisibility: _scheduleHide,
                         ),
                       ),
+                    ),
+
+                    // 7. 返回与设置入口
+                    // ⚠️ 平时隐藏（不打断沉浸），点击画面才随控件一起淡入；
+                    //    左上角返回按钮显式可点，不依赖用户知道侧滑手势。
+                    Positioned(
+                      top: media.padding.top + 14,
+                      left: media.padding.left + 16,
+                      child: _TopBarButton(
+                        icon: Icons.arrow_back,
+                        label: '退出播放',
+                        visible: _controlsVisible,
+                        reduceMotion: _a11y?.reduceMotion ?? false,
+                        onTap: _exitPlayer,
+                      ),
+                    ),
+                    Positioned(
+                      top: media.padding.top + 14,
+                      right: media.padding.right + 16,
+                      child: _TopBarButton(
+                        icon: Icons.tune,
+                        label: '设置',
+                        visible: _controlsVisible,
+                        reduceMotion: _a11y?.reduceMotion ?? false,
+                        onTap: _openSettings,
+                      ),
+                    ),
 
                     // 8. 调试面板（仅 debug）
                     if (kShowDebugPanel)
@@ -421,6 +474,59 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+}
+
+/// 顶部角落按钮（返回 / 设置）
+///
+/// 44×44 触控区满足 iOS 最小点击目标；隐藏时用 IgnorePointer 彻底让出点击，
+/// 否则透明的按钮仍会截获手势。
+class _TopBarButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool visible;
+  final bool reduceMotion;
+  final VoidCallback onTap;
+
+  const _TopBarButton({
+    required this.icon,
+    required this.label,
+    required this.visible,
+    required this.reduceMotion,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      ignoring: !visible,
+      child: ExcludeSemantics(
+        excluding: !visible,
+        child: AnimatedOpacity(
+          opacity: visible ? 1.0 : 0.0,
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 280),
+          child: Semantics(
+            button: true,
+            label: label,
+            child: InkResponse(
+              onTap: onTap,
+              radius: 24,
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Icon(
+                  icon,
+                  color: Colors.white.withValues(alpha: 0.7),
+                  size: 22,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 extension _FirstOrNull<T> on Iterable<T> {

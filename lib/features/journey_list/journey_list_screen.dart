@@ -100,12 +100,12 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
     );
   }
 
-  void _openPlayer(
+  Future<void> _openPlayer(
     Journey journey, {
     String? startSegmentId,
     double startSeconds = 0,
-  }) {
-    Navigator.of(context).push(
+  }) async {
+    await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PlayerScreen(
           journey: journey,
@@ -114,6 +114,8 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
         ),
       ),
     );
+    // 从播放页返回后刷新「继续观看」与各段进度
+    if (mounted) setState(() {});
   }
 
   @override

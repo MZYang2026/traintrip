@@ -115,14 +115,23 @@ class PreferencesController extends ChangeNotifier {
   // ───── 播放进度 ─────
 
   /// 开始自动保存
+  ///
+  /// [segmentIdProvider] 可选：播放中会跨段，传入后每次保存都取**当前**路段，
+  /// 否则旧写法会把换段后的进度错记到起始路段名下。
   void startAutosave({
     required String journeyId,
     required String segmentId,
+    String Function()? segmentIdProvider,
     required double Function() elapsedSeconds,
   }) {
     _autosaveTimer?.cancel();
     _autosaveTimer = Timer.periodic(_autosaveInterval, (_) {
-      _record(journeyId, segmentId, elapsedSeconds(), persist: false);
+      _record(
+        journeyId,
+        segmentIdProvider?.call() ?? segmentId,
+        elapsedSeconds(),
+        persist: false,
+      );
     });
   }
 

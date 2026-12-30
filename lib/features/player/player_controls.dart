@@ -108,7 +108,7 @@ class _SpeedIndicator extends StatelessWidget {
           label: '当前速度 ${engine.globalSpeed.toStringAsFixed(1)} 倍',
           child: Container(
             width: 52,
-            height: 40,
+            height: 48,
             alignment: Alignment.center,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
