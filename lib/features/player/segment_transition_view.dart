@@ -24,6 +24,8 @@ import 'package:flutter/scheduler.dart';
 import '../../core/engine/journey_engine.dart';
 import '../../core/engine/kinematics.dart';
 import '../../core/engine/segment_transition.dart';
+import '../../core/fx/weather_overlay.dart';
+import '../../core/journey/journey.dart';
 import '../../core/journey/layer_role.dart';
 import '../../core/journey/segment.dart';
 import '../../ui/widgets/common.dart';
@@ -214,6 +216,44 @@ class _SegmentTransitionViewState extends State<SegmentTransitionView>
         }
 
         final prev = state.previous;
+        final tunnel =
+            transitioning && state.transitionKind == BoundaryTransitionKind.tunnel;
+
+        // 单段画面构建（避免隧道分支与淡入淡出分支重复参数）
+        SegmentScene scene(Segment segment, double seconds) => SegmentScene(
+              segment: segment,
+              engine: widget.engine,
+              viewportWidth: widget.viewportWidth,
+              viewportHeight: widget.viewportHeight,
+              // ⚠️ 始终用段内局部时间：idle 时用引擎全局 elapsed 会让
+              //    画面前后相位脱节——换段时画面从全局时间继续，
+              //    而进度条和事件从 0 起算，且过渡结束瞬间还会跳帧。
+              localSeconds: seconds,
+              showForeground: widget.showForeground,
+              baseSpeedMultiplier: state.baseSpeed,
+            );
+
+        // G10 隧道黑场：遮挡峰值中点才换景，旧段/新段二选一渲染，绝不同屏叠加
+        if (tunnel) {
+          final showNew = state.sceneSwitched || prev == null;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              if (showNew)
+                scene(state.segment, state.localSeconds)
+              else
+                // 旧段从切换瞬间的位置继续滚动，不在换景前冻结/清零
+                scene(prev, state.previousSeconds),
+              if (state.coverOpacity > 0.001)
+                ExcludeSemantics(
+                  child: TunnelOverlay(
+                    darkness: state.coverOpacity,
+                    opaque: true,
+                  ),
+                ),
+            ],
+          );
+        }
 
         // 顺序：新段在下，旧段在上
         return Stack(
@@ -221,32 +261,12 @@ class _SegmentTransitionViewState extends State<SegmentTransitionView>
           children: [
             Opacity(
               opacity: state.currentOpacity,
-              child: SegmentScene(
-                segment: state.segment,
-                engine: widget.engine,
-                viewportWidth: widget.viewportWidth,
-                viewportHeight: widget.viewportHeight,
-                // ⚠️ 始终用段内局部时间：idle 时用引擎全局 elapsed 会让
-                //    画面前后相位脱节——换段时画面从全局时间继续，
-                //    而进度条和事件从 0 起算，且过渡结束瞬间还会跳帧。
-                localSeconds: state.localSeconds,
-                showForeground: widget.showForeground,
-                baseSpeedMultiplier: state.baseSpeed,
-              ),
+              child: scene(state.segment, state.localSeconds),
             ),
             if (prev != null && transitioning)
               Opacity(
                 opacity: state.previousOpacity,
-                child: SegmentScene(
-                  segment: prev,
-                  engine: widget.engine,
-                  viewportWidth: widget.viewportWidth,
-                  viewportHeight: widget.viewportHeight,
-                  // 旧段从切换瞬间的位置继续滚动（约束 1）
-                  localSeconds: state.previousSeconds,
-                  showForeground: widget.showForeground,
-                  baseSpeedMultiplier: state.baseSpeed,
-                ),
+                child: scene(prev, state.previousSeconds),
               ),
           ],
         );

@@ -80,6 +80,18 @@ class SegmentTransitionState {
   /// 当前混合后的路段基础速度倍率
   final double baseSpeed;
 
+  /// 过渡遮挡层不透明度（0~1）
+  ///
+  /// G10：隧道边界按「进入 in → 遮挡 hold → 退出 fadeOut」的 smoothstep 包络计算，
+  /// 峰值恒为 1.0；其他过渡类型为 0（交叉淡化不使用遮挡层）。
+  final double coverOpacity;
+
+  /// 新段画面是否已经可见
+  ///
+  /// G10：隧道过渡在遮挡峰值中点（in + hold/2）才换景；
+  /// 其他过渡类型恒为 true。
+  final bool sceneSwitched;
+
   const SegmentTransitionState({
     required this.segment,
     this.previous,
@@ -92,6 +104,8 @@ class SegmentTransitionState {
     this.transitionDuration = 0,
     this.isManual = false,
     this.baseSpeed = 1.0,
+    this.coverOpacity = 0,
+    this.sceneSwitched = true,
   });
 
   bool get isTransitioning => phase == TransitionPhase.transitioning;
@@ -131,6 +145,9 @@ class SegmentTransitionController extends ChangeNotifier {
   double _transitionDuration = 0;
   BoundaryTransitionKind _transitionKind = BoundaryTransitionKind.crossfade;
   bool _manualTransition = false;
+
+  /// 当前自动过渡命中的边界配置（手动跳段 / 减弱动态效果为 null）
+  BoundaryTransitionSpec? _activeBoundary;
 
   /// 减弱动态效果（无障碍）：自动改 1.0s 直接交叉淡化，手动 0.35s
   bool reduceMotion = false;
@@ -189,7 +206,9 @@ class SegmentTransitionController extends ChangeNotifier {
       );
     }
 
-    final local = _now - _segmentStart;
+    final localRaw = _now - _segmentStart;
+    // G10：隧道换景前新段时间被延迟，对外钳制在 0 秒
+    final local = localRaw < 0 ? 0.0 : localRaw;
 
     if (_fromIndex == null) {
       return SegmentTransitionState(
@@ -206,6 +225,31 @@ class SegmentTransitionController extends ChangeNotifier {
         : 1.0;
     final eased = transitionCurve(raw);
     final prevSeg = from;
+
+    // G10：隧道黑场包络与换景时刻
+    var cover = 0.0;
+    var switched = true;
+    final boundary = _activeBoundary;
+    if (_transitionKind == BoundaryTransitionKind.tunnel &&
+        boundary != null) {
+      final inS = boundary.inSeconds;
+      final holdS = boundary.holdSeconds;
+      final outS = boundary.outSeconds;
+      final t = _transitionElapsed;
+      final holdEnd = inS + holdS;
+      if (t <= 0) {
+        cover = 0;
+      } else if (t < inS) {
+        cover = transitionCurve(t / inS);
+      } else if (t <= holdEnd) {
+        cover = 1;
+      } else {
+        final outT = outS > 0 ? (t - holdEnd) / outS : 1.0;
+        cover = 1 - transitionCurve(outT.clamp(0.0, 1.0));
+      }
+      switched = t >= inS + holdS / 2;
+    }
+
     return SegmentTransitionState(
       segment: seg,
       previous: prevSeg,
@@ -219,6 +263,8 @@ class SegmentTransitionController extends ChangeNotifier {
       transitionDuration: _transitionDuration,
       isManual: _manualTransition,
       baseSpeed: _blendedBaseSpeed(prevSeg, seg, eased),
+      coverOpacity: cover.clamp(0.0, 1.0),
+      sceneSwitched: switched,
     );
   }
 
@@ -287,6 +333,10 @@ class SegmentTransitionController extends ChangeNotifier {
   /// 立即结束当前过渡（退到后台/来电等场景）
   void finishTransitionImmediately() {
     if (_fromIndex == null) return;
+    // G10：若尚未到隧道换景点，稳定画面从新段 0 秒开始，不暴露负时间
+    if (_now - _segmentStart < 0) {
+      _segmentStart = _now;
+    }
     _clearTransition();
     notifyListeners();
   }
@@ -372,16 +422,21 @@ class SegmentTransitionController extends ChangeNotifier {
     final toSeg = _segments[toIndex];
     final reduce = reduceMotion;
 
-    final kind = (manual || reduce)
-        ? BoundaryTransitionKind.crossfade
-        : _spec.kindFor(fromSeg.id, toSeg.id);
+    final boundary =
+        (manual || reduce) ? null : _spec.boundaryFor(fromSeg.id, toSeg.id);
+    final kind = boundary?.kind ?? BoundaryTransitionKind.crossfade;
     final duration = manual
         ? (reduce
             ? _spec.manualReduceMotionDurationSeconds
             : _spec.manualDurationSeconds)
         : (reduce
             ? _spec.reduceMotionDurationSeconds
-            : _spec.autoDurationFor(fromSeg.id, toSeg.id));
+            : (boundary?.durationSeconds ?? _spec.durationSeconds));
+
+    // G10：隧道在遮挡峰值中点换景，新段从 0 秒起算
+    final switchDelay = kind == BoundaryTransitionKind.tunnel && boundary != null
+        ? boundary.inSeconds + boundary.holdSeconds / 2
+        : 0.0;
 
     _fromIndex = fromIndex;
     _fromStartLocal = fromLocal;
@@ -389,8 +444,9 @@ class SegmentTransitionController extends ChangeNotifier {
     _transitionDuration = duration > 0 ? duration : 0.001;
     _transitionKind = kind;
     _manualTransition = manual;
+    _activeBoundary = boundary;
     _index = toIndex;
-    _segmentStart = _now - toStartSeconds;
+    _segmentStart = _now - toStartSeconds + switchDelay;
   }
 
   void _clearTransition() {
@@ -400,6 +456,7 @@ class SegmentTransitionController extends ChangeNotifier {
     _transitionDuration = 0;
     _transitionKind = BoundaryTransitionKind.crossfade;
     _manualTransition = false;
+    _activeBoundary = null;
   }
 
   /// 检查是否到达本段末尾

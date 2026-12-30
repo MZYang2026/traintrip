@@ -161,12 +161,20 @@ class _GlassRainPainter extends CustomPainter {
 class TunnelOverlay extends StatelessWidget {
   final double darkness;
 
-  const TunnelOverlay({required this.darkness, super.key});
+  /// 是否为完全不透明遮挡（G10 隧道过渡换景时使用，避免峰值处露出旧画面残影）
+  final bool opaque;
+
+  const TunnelOverlay({
+    required this.darkness,
+    this.opaque = false,
+    super.key,
+  });
 
   @override
   Widget build(BuildContext context) {
     if (darkness <= 0.001) return const SizedBox.shrink();
     final d = darkness.clamp(0.0, 1.0);
+    final blackAlpha = (d * (opaque ? 1.0 : 0.97)).clamp(0.0, 1.0);
 
     return IgnorePointer(
       child: Stack(
@@ -174,7 +182,7 @@ class TunnelOverlay extends StatelessWidget {
         children: [
           // 主黑场
           ColoredBox(
-            color: Colors.black.withValues(alpha: d * 0.97),
+            color: Colors.black.withValues(alpha: blackAlpha),
           ),
           // 隧道口边缘的微光——纯黑会显得像"屏幕关了"
           // 用径向渐变模拟隧道壁灯在玻璃上的反射
