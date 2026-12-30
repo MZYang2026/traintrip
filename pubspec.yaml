@@ -2,7 +2,7 @@ name: kuangdang
 description: "哐当哐当 · 车窗风景App —— 在行驶列车的车窗里，看变换的风景。"
 publish_to: 'none'
 
-version: 1.0.0+3
+version: 1.0.0+4
 
 environment:
   sdk: ^3.10.7
