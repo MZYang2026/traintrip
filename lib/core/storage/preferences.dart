@@ -6,6 +6,8 @@
 //
 // 参照《技术规格说明书》："core/storage —— 解锁状态、用户偏好"。
 
+import 'dart:convert';
+
 import '../engine/journey_engine.dart';
 
 /// 素材质量档位
@@ -58,6 +60,93 @@ enum MaterialQuality {
       };
 }
 
+/// 单个路段的观看状态
+enum SegmentWatchStatus {
+  /// 未看（没有有效进度）
+  unseen,
+
+  /// 观看中（有过进度但尚未看完）
+  watching,
+
+  /// 已看完（完播后保持，重看不会退回观看中）
+  completed,
+}
+
+extension SegmentWatchStatusLabel on SegmentWatchStatus {
+  String get label => switch (this) {
+        SegmentWatchStatus.unseen => '未看',
+        SegmentWatchStatus.watching => '观看中',
+        SegmentWatchStatus.completed => '已看',
+      };
+}
+
+/// 单个路段的独立进度
+///
+/// 与旧版只记「最后停留的一个路段」不同，每个路段各存一份，
+/// 换段、重看、看完再回看都不会互相覆盖。
+class SegmentProgress {
+  /// 段内最后位置（秒）
+  final double elapsedSeconds;
+
+  /// 是否已看完（粘性：完成后不会因为重看而降级）
+  final bool completed;
+
+  const SegmentProgress({
+    this.elapsedSeconds = 0,
+    this.completed = false,
+  });
+
+  static const empty = SegmentProgress();
+
+  /// 进度比例 0~1；已看完恒为 1
+  double progressFraction(double segmentSeconds) {
+    if (completed) return 1.0;
+    if (segmentSeconds <= 0) return 0.0;
+    return (elapsedSeconds / segmentSeconds).clamp(0.0, 1.0);
+  }
+
+  SegmentProgress copyWith({
+    double? elapsedSeconds,
+    bool? completed,
+  }) =>
+      SegmentProgress(
+        elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
+        completed: completed ?? this.completed,
+      );
+
+  Map<String, Object?> toJson() => {
+        'elapsed': elapsedSeconds,
+        'completed': completed,
+      };
+
+  factory SegmentProgress.fromJson(Object? raw) {
+    if (raw is! Map) return const SegmentProgress();
+    final rawElapsed = raw['elapsed'];
+    final elapsed = rawElapsed is num && rawElapsed.toDouble().isFinite &&
+            rawElapsed > 0
+        ? rawElapsed.toDouble()
+        : 0.0;
+    return SegmentProgress(
+      elapsedSeconds: elapsed,
+      completed: raw['completed'] == true,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is SegmentProgress &&
+      other.elapsedSeconds == elapsedSeconds &&
+      other.completed == completed;
+
+  @override
+  int get hashCode => Object.hash(elapsedSeconds, completed);
+
+  @override
+  String toString() =>
+      'SegmentProgress(${elapsedSeconds.toStringAsFixed(1)}s, '
+      '${completed ? '已完成' : '未完成'})';
+}
+
 /// 播放记忆
 ///
 /// ⚠️ 为什么这是**最值钱**的一类：用户可能一天只看一次，
@@ -78,15 +167,119 @@ class PlaybackMemory {
   /// 累计播放时长（秒）——用于"你已看过 X 小时风景"
   final double totalWatchSeconds;
 
+  /// 每路段独立进度
+  ///
+  /// key 为 `journeyId/segmentId`（见 [progressKey]）。
+  /// 旧版本没有该字段时，读取阶段会由 [migrateLegacyProgress] 自动迁移。
+  final Map<String, SegmentProgress> segmentProgress;
+
+  /// 有效进度阈值：超过 5 秒才算「看过」
+  static const double minSegmentProgressSeconds = 5.0;
+
+  /// 完播阈值：达到路段总长的 97% 视为看完（与「继续观看」隐藏阈值一致）
+  static const double segmentCompletionRatio = 0.97;
+
   const PlaybackMemory({
     this.journeyId,
     this.segmentId,
     this.elapsedSeconds = 0,
     this.watchedSegments = const {},
     this.totalWatchSeconds = 0,
+    this.segmentProgress = const {},
   });
 
   static const empty = PlaybackMemory();
+
+  /// 路段进度键
+  static String progressKey(String journeyId, String segmentId) =>
+      '$journeyId/$segmentId';
+
+  /// 取某路段进度（不存在返回 null）
+  SegmentProgress? progressOf(String journeyId, String segmentId) =>
+      segmentProgress[progressKey(journeyId, segmentId)];
+
+  /// 某路段观看状态
+  SegmentWatchStatus statusFor(String journeyId, String segmentId) {
+    final p = progressOf(journeyId, segmentId);
+    if (p == null) return SegmentWatchStatus.unseen;
+    if (p.completed) return SegmentWatchStatus.completed;
+    return SegmentWatchStatus.watching;
+  }
+
+  /// 某路段进度比例 0~1（需传入路段总时长）
+  double progressFractionFor(
+    String journeyId,
+    String segmentId,
+    double segmentSeconds,
+  ) {
+    final p = progressOf(journeyId, segmentId);
+    if (p == null) return 0.0;
+    return p.progressFraction(segmentSeconds);
+  }
+
+  /// 某线路已看完的路段数
+  int completedCountFor(String journeyId) {
+    final prefix = '$journeyId/';
+    return segmentProgress.entries
+        .where((e) => e.key.startsWith(prefix) && e.value.completed)
+        .length;
+  }
+
+  /// 序列化每路段进度
+  static String encodeProgressMap(Map<String, SegmentProgress> map) =>
+      jsonEncode(map.map((k, v) => MapEntry(k, v.toJson())));
+
+  /// 反序列化每路段进度（损坏数据安全降级为空）
+  static Map<String, SegmentProgress> decodeProgressMap(String? raw) {
+    if (raw == null || raw.isEmpty) return const {};
+    try {
+      final data = jsonDecode(raw);
+      if (data is! Map) return const {};
+      final out = <String, SegmentProgress>{};
+      data.forEach((key, value) {
+        if (key is String && key.isNotEmpty) {
+          out[key] = SegmentProgress.fromJson(value);
+        }
+      });
+      return out;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// 旧版本数据迁移
+  ///
+  /// 旧版只有「最后路段 + 秒数」和「看过路段集合」：
+  ///   · 最后路段保留秒数；
+  ///   · 其余看过的路段保留「观看中」状态（秒数按 0 处理，不编造进度）；
+  ///   · 不推断完播——旧数据没有可靠的路段时长做依据。
+  static Map<String, SegmentProgress> migrateLegacyProgress({
+    required String? journeyId,
+    required String? segmentId,
+    required double elapsedSeconds,
+    required Set<String> watchedSegments,
+  }) {
+    final out = <String, SegmentProgress>{};
+    if (journeyId == null || journeyId.isEmpty) return out;
+    final safeElapsed = elapsedSeconds.isFinite && elapsedSeconds > 0
+        ? elapsedSeconds
+        : 0.0;
+
+    for (final id in watchedSegments) {
+      if (id.isEmpty) continue;
+      out[progressKey(journeyId, id)] = SegmentProgress(
+        elapsedSeconds: id == segmentId ? safeElapsed : 0,
+      );
+    }
+
+    if (segmentId != null && segmentId.isNotEmpty) {
+      final key = progressKey(journeyId, segmentId);
+      if (!out.containsKey(key) && safeElapsed > 0) {
+        out[key] = SegmentProgress(elapsedSeconds: safeElapsed);
+      }
+    }
+    return out;
+  }
 
   bool get hasProgress => segmentId != null && elapsedSeconds > 5;
 
@@ -121,6 +314,7 @@ class PlaybackMemory {
     double? elapsedSeconds,
     Set<String>? watchedSegments,
     double? totalWatchSeconds,
+    Map<String, SegmentProgress>? segmentProgress,
     bool clearJourney = false,
     bool clearSegment = false,
   }) =>
@@ -130,6 +324,7 @@ class PlaybackMemory {
         elapsedSeconds: elapsedSeconds ?? this.elapsedSeconds,
         watchedSegments: watchedSegments ?? this.watchedSegments,
         totalWatchSeconds: totalWatchSeconds ?? this.totalWatchSeconds,
+        segmentProgress: segmentProgress ?? this.segmentProgress,
       );
 
   /// 累计观看时长的人类可读表述
@@ -144,7 +339,8 @@ class PlaybackMemory {
   @override
   String toString() =>
       'PlaybackMemory($journeyId/$segmentId @${elapsedSeconds.round()}s, '
-      '已看 ${watchedSegments.length} 段, 共 $totalWatchLabel)';
+      '已看 ${watchedSegments.length} 段, 独立进度 ${segmentProgress.length} 条, '
+      '共 $totalWatchLabel)';
 }
 
 /// 解锁状态

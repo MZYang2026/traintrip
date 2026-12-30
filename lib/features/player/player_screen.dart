@@ -162,6 +162,8 @@ class _PlayerScreenState extends State<PlayerScreen>
       journeyId: widget.journey.id,
       segmentId: _startSegment.id,
       segmentIdProvider: () => _transition.state.segment.id,
+      segmentDurationProvider: () =>
+          _transition.state.segment.durationSeconds,
       elapsedSeconds: () => _transition.state.localSeconds,
     );
 
@@ -247,6 +249,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     prefsController.stopAutosave(
       journeyId: widget.journey.id,
       segmentId: state.segment.id,
+      segmentDurationSeconds: state.segment.durationSeconds,
       elapsedSeconds: state.localSeconds,
     );
   }

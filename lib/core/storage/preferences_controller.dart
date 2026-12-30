@@ -122,6 +122,7 @@ class PreferencesController extends ChangeNotifier {
     required String journeyId,
     required String segmentId,
     String Function()? segmentIdProvider,
+    double Function()? segmentDurationProvider,
     required double Function() elapsedSeconds,
   }) {
     _autosaveTimer?.cancel();
@@ -131,6 +132,7 @@ class PreferencesController extends ChangeNotifier {
         segmentIdProvider?.call() ?? segmentId,
         elapsedSeconds(),
         persist: false,
+        segmentDurationSeconds: segmentDurationProvider?.call(),
       );
     });
   }
@@ -139,11 +141,18 @@ class PreferencesController extends ChangeNotifier {
   Future<void> stopAutosave({
     required String journeyId,
     required String segmentId,
+    double? segmentDurationSeconds,
     required double elapsedSeconds,
   }) async {
     _autosaveTimer?.cancel();
     _autosaveTimer = null;
-    _record(journeyId, segmentId, elapsedSeconds, persist: true);
+    _record(
+      journeyId,
+      segmentId,
+      elapsedSeconds,
+      persist: true,
+      segmentDurationSeconds: segmentDurationSeconds,
+    );
   }
 
   /// 记录播放进度
@@ -152,22 +161,64 @@ class PreferencesController extends ChangeNotifier {
     String segmentId,
     double elapsedSeconds, {
     required bool persist,
+    double? segmentDurationSeconds,
   }) {
     if (!_prefs.rememberProgress) return;
+    if (journeyId.isEmpty || segmentId.isEmpty) return;
 
+    final safeElapsed =
+        elapsedSeconds.isFinite && elapsedSeconds > 0 ? elapsedSeconds : 0.0;
+    final duration = segmentDurationSeconds != null &&
+            segmentDurationSeconds.isFinite &&
+            segmentDurationSeconds > 0
+        ? segmentDurationSeconds
+        : null;
+    final clamped =
+        duration != null ? safeElapsed.clamp(0.0, duration).toDouble() : safeElapsed;
+
+    // ───── 每路段独立进度 ─────
+    final key = PlaybackMemory.progressKey(journeyId, segmentId);
+    final existing = _prefs.memory.segmentProgress[key];
+
+    final reachedEnd = duration != null &&
+        clamped >= duration * PlaybackMemory.segmentCompletionRatio;
+    final completed = (existing?.completed ?? false) || reachedEnd;
+
+    final progressMap =
+        Map<String, SegmentProgress>.from(_prefs.memory.segmentProgress);
+    // 不足 5 秒且没有既有记录的路段不创建进度，避免误触即算「观看中」
+    final shouldStore = existing != null ||
+        clamped > PlaybackMemory.minSegmentProgressSeconds ||
+        completed;
+    if (shouldStore) {
+      var nextElapsed = clamped;
+      // 已看路段重新打开却在 5 秒内退出，不把原有进度冲回开头
+      if (existing != null &&
+          clamped <= PlaybackMemory.minSegmentProgressSeconds &&
+          existing.elapsedSeconds > clamped) {
+        nextElapsed = existing.elapsedSeconds;
+      }
+      progressMap[key] = SegmentProgress(
+        elapsedSeconds: nextElapsed,
+        completed: completed,
+      );
+    }
+
+    // ───── 兼容旧字段（当前界面仍读取这些字段，行为保持不变）─────
     final watched = {..._prefs.memory.watchedSegments, segmentId};
-    // 累计时长按 5 秒粒度累加，避免抖动导致的虚高
     final added = _prefs.memory.totalWatchSeconds;
-    final delta = (elapsedSeconds - _prefs.memory.elapsedSeconds)
+    final delta = (clamped - _prefs.memory.elapsedSeconds)
         .clamp(0.0, 30.0); // 单次最多计 30 秒，防止跳变
 
     _prefs = _prefs.copyWith(
       memory: _prefs.memory.copyWith(
         journeyId: journeyId,
         segmentId: segmentId,
-        elapsedSeconds: elapsedSeconds,
+        elapsedSeconds: clamped,
         watchedSegments: watched,
-        totalWatchSeconds: added + (segmentId == _prefs.memory.segmentId ? delta : 0),
+        totalWatchSeconds:
+            added + (segmentId == _prefs.memory.segmentId ? delta : 0),
+        segmentProgress: progressMap,
       ),
     );
 
@@ -268,6 +319,11 @@ class PreferencesController extends ChangeNotifier {
         elapsedSeconds: elapsedSeconds,
         watchedSegments: {segmentId},
         totalWatchSeconds: totalWatchSeconds,
+        segmentProgress: {
+          PlaybackMemory.progressKey(journeyId, segmentId): SegmentProgress(
+            elapsedSeconds: elapsedSeconds,
+          ),
+        },
       ),
     );
     notifyListeners();

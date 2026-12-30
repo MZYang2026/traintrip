@@ -42,6 +42,9 @@ class SharedPreferencesStore implements PreferencesStore {
   static const _kWatched = 'watched_segments';
   static const _kTotalWatch = 'total_watch_seconds';
 
+  /// 每路段独立进度（JSON）。旧版本没有此键时由旧字段迁移。
+  static const _kSegmentProgress = 'segment_progress_v1';
+
   static const _kUnlocked = 'unlocked_journeys';
   static const _kAllUnlocked = 'all_unlocked';
   static const _kVerifiedAt = 'verified_at_ms';
@@ -53,6 +56,31 @@ class SharedPreferencesStore implements PreferencesStore {
   Future<UserPreferences> load() async {
     try {
       final p = await SharedPreferences.getInstance();
+
+      final legacyJourneyId = p.getString(_kJourneyId);
+      final legacySegmentId = p.getString(_kSegmentId);
+      final legacyElapsed = p.getDouble(_kElapsed) ?? 0;
+      final legacyWatched =
+          (p.getStringList(_kWatched) ?? const []).toSet();
+
+      // 新格式优先；没有新键（旧版本升级）时从旧字段自动迁移。
+      // 新键内容损坏（非合法 JSON 且非合法空对象）时同样回退旧字段，避免进度丢失。
+      final rawProgress = p.getString(_kSegmentProgress);
+      Map<String, SegmentProgress>? parsed;
+      if (rawProgress != null && rawProgress.isNotEmpty) {
+        final decoded = PlaybackMemory.decodeProgressMap(rawProgress);
+        if (decoded.isNotEmpty || rawProgress.trim() == '{}') {
+          parsed = decoded;
+        }
+      }
+      final segmentProgress = parsed ??
+          PlaybackMemory.migrateLegacyProgress(
+            journeyId: legacyJourneyId,
+            segmentId: legacySegmentId,
+            elapsedSeconds: legacyElapsed,
+            watchedSegments: legacyWatched,
+          );
+
       return UserPreferences(
         quality: MaterialQuality.fromName(p.getString(_kQuality)),
         forceSaver: p.getBool(_kForceSaver) ?? false,
@@ -61,11 +89,12 @@ class SharedPreferencesStore implements PreferencesStore {
         rememberProgress: p.getBool(_kRemember) ?? true,
         lastSpeed: p.getDouble(_kLastSpeed) ?? 1.0,
         memory: PlaybackMemory(
-          journeyId: p.getString(_kJourneyId),
-          segmentId: p.getString(_kSegmentId),
-          elapsedSeconds: p.getDouble(_kElapsed) ?? 0,
-          watchedSegments: (p.getStringList(_kWatched) ?? const []).toSet(),
+          journeyId: legacyJourneyId,
+          segmentId: legacySegmentId,
+          elapsedSeconds: legacyElapsed,
+          watchedSegments: legacyWatched,
           totalWatchSeconds: p.getDouble(_kTotalWatch) ?? 0,
+          segmentProgress: segmentProgress,
         ),
       );
     } catch (e) {
@@ -94,12 +123,17 @@ class SharedPreferencesStore implements PreferencesStore {
           p.setDouble(_kElapsed, prefs.memory.elapsedSeconds),
           p.setStringList(_kWatched, prefs.memory.watchedSegments.toList()),
           p.setDouble(_kTotalWatch, prefs.memory.totalWatchSeconds),
+          p.setString(
+            _kSegmentProgress,
+            PlaybackMemory.encodeProgressMap(prefs.memory.segmentProgress),
+          ),
         ] else ...[
           p.remove(_kJourneyId),
           p.remove(_kSegmentId),
           p.remove(_kElapsed),
           p.remove(_kWatched),
           p.remove(_kTotalWatch),
+          p.remove(_kSegmentProgress),
         ],
       ]);
       lastOperationFailed = false;
