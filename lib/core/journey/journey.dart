@@ -16,15 +16,103 @@ enum TransitionType {
   slide,
 }
 
+/// 单个边界的自动过渡类型（G8 分镜）
+enum BoundaryTransitionKind {
+  /// 默认交叉淡化
+  crossfade,
+
+  /// 隧道黑场（入隧 / 短黑 / 出隧）
+  tunnel,
+
+  /// 雨雾遮罩
+  rainFog,
+
+  /// 云层雾幕
+  mistVeil,
+}
+
+/// 单个路段边界的过渡配置
+///
+/// 结构：进入 in → 完全遮挡 hold（换景发生在此段内）→ 退出 fadeOut。
+/// 缺省时总时长 = in + hold + fadeOut；仅有总时长时也可正常工作。
+@immutable
+class BoundaryTransitionSpec {
+  final String from;
+  final String to;
+  final BoundaryTransitionKind kind;
+  final double durationSeconds;
+  final double inSeconds;
+  final double holdSeconds;
+  final double outSeconds;
+
+  const BoundaryTransitionSpec({
+    required this.from,
+    required this.to,
+    this.kind = BoundaryTransitionKind.crossfade,
+    this.durationSeconds = 4.0,
+    this.inSeconds = 1.4,
+    this.holdSeconds = 1.0,
+    this.outSeconds = 1.6,
+  });
+
+  static BoundaryTransitionKind _parseKind(String? raw) =>
+      switch (raw) {
+        'tunnel' => BoundaryTransitionKind.tunnel,
+        'rainFog' => BoundaryTransitionKind.rainFog,
+        'mistVeil' => BoundaryTransitionKind.mistVeil,
+        _ => BoundaryTransitionKind.crossfade,
+      };
+
+  factory BoundaryTransitionSpec.fromJson(Map<String, dynamic> json) {
+    final rawIn = (json['in'] as num?)?.toDouble();
+    final rawHold = (json['hold'] as num?)?.toDouble();
+    final rawOut = (json['fadeOut'] as num?)?.toDouble();
+    final inS = rawIn ?? 1.4;
+    final holdS = rawHold ?? 1.0;
+    final outS = rawOut ?? 1.6;
+    final totalRaw = (json['durationSeconds'] as num?)?.toDouble();
+    final total = totalRaw != null && totalRaw > 0
+        ? totalRaw
+        : (inS + holdS + outS);
+    return BoundaryTransitionSpec(
+      from: json['from'] as String? ?? '',
+      to: json['to'] as String? ?? '',
+      kind: _parseKind(json['type'] as String?),
+      durationSeconds: total,
+      inSeconds: inS,
+      holdSeconds: holdS,
+      outSeconds: outS,
+    );
+  }
+}
+
 /// 过渡配置
 @immutable
 class TransitionSpec {
   final TransitionType type;
+
+  /// 自动换段的默认时长（无边界配置时使用）
   final double durationSeconds;
+
+  /// 手动跳段（上一段/下一段/路段列表）时长
+  final double manualDurationSeconds;
+
+  /// 减弱动态效果下的自动过渡时长（直接交叉淡化）
+  final double reduceMotionDurationSeconds;
+
+  /// 减弱动态效果下的手动跳段时长
+  final double manualReduceMotionDurationSeconds;
+
+  /// 各边界的自动过渡配置
+  final List<BoundaryTransitionSpec> boundaries;
 
   const TransitionSpec({
     this.type = TransitionType.crossfade,
     this.durationSeconds = 2.5,
+    this.manualDurationSeconds = 0.7,
+    this.reduceMotionDurationSeconds = 1.0,
+    this.manualReduceMotionDurationSeconds = 0.35,
+    this.boundaries = const [],
   });
 
   factory TransitionSpec.fromJson(Map<String, dynamic>? json) {
@@ -33,11 +121,44 @@ class TransitionSpec {
       'slide' => TransitionType.slide,
       _ => TransitionType.crossfade,
     };
+    final rawBoundaries = json['boundaries'];
+    final boundaries = <BoundaryTransitionSpec>[];
+    if (rawBoundaries is List) {
+      for (final item in rawBoundaries) {
+        if (item is Map<String, dynamic>) {
+          boundaries.add(BoundaryTransitionSpec.fromJson(item));
+        }
+      }
+    }
     return TransitionSpec(
       type: type,
       durationSeconds: (json['durationSeconds'] as num?)?.toDouble() ?? 2.5,
+      manualDurationSeconds:
+          (json['manualDurationSeconds'] as num?)?.toDouble() ?? 0.7,
+      reduceMotionDurationSeconds:
+          (json['reduceMotionDurationSeconds'] as num?)?.toDouble() ?? 1.0,
+      manualReduceMotionDurationSeconds:
+          (json['manualReduceMotionDurationSeconds'] as num?)?.toDouble() ??
+              0.35,
+      boundaries: List.unmodifiable(boundaries),
     );
   }
+
+  /// 查找 from → to 的边界配置（不支持反向/跨段匹配）
+  BoundaryTransitionSpec? boundaryFor(String fromId, String toId) {
+    for (final b in boundaries) {
+      if (b.from == fromId && b.to == toId) return b;
+    }
+    return null;
+  }
+
+  /// 自动过渡时长（无边界配置时回退到 [durationSeconds]）
+  double autoDurationFor(String fromId, String toId) =>
+      boundaryFor(fromId, toId)?.durationSeconds ?? durationSeconds;
+
+  /// 自动过渡类型（无边界配置时为 crossfade）
+  BoundaryTransitionKind kindFor(String fromId, String toId) =>
+      boundaryFor(fromId, toId)?.kind ?? BoundaryTransitionKind.crossfade;
 }
 
 /// 一条线路（如"成都 → 拉萨"）

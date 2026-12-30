@@ -28,6 +28,9 @@ class ParallaxLayerView extends StatelessWidget {
   /// 否则两段会共用同一时间基准，偏移量打架（约束 2）。
   final double? localTimeOverride;
 
+  /// 路段基础速度倍率（过渡期间由控制器平滑混合）
+  final double baseSpeedMultiplier;
+
   const ParallaxLayerView({
     required this.layer,
     required this.engine,
@@ -35,6 +38,7 @@ class ParallaxLayerView extends StatelessWidget {
     required this.viewportHeight,
     required this.layerIndex,
     this.localTimeOverride,
+    this.baseSpeedMultiplier = 1.0,
     super.key,
   });
 
@@ -46,7 +50,12 @@ class ParallaxLayerView extends StatelessWidget {
         // ⚠️ 段落过渡时用局部时间，其余用全局时间
         final time = localTimeOverride ?? value;
 
-        final offset = engine.offsetForAt(layer, viewportWidth, time);
+        final offset = engine.offsetForAt(
+          layer,
+          viewportWidth,
+          time,
+          baseSpeedMultiplier: baseSpeedMultiplier,
+        );
         final vertical = engine.verticalOffsetForAt(layer, viewportWidth, time);
 
         // 交叉淡化：每张图左右羽化，接缝处交叉淡化

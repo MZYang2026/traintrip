@@ -417,7 +417,46 @@
   ],
   "transitions": {
     "type": "crossfade",
-    "durationSeconds": 2.5
+    "durationSeconds": 2.5,
+    "manualDurationSeconds": 0.7,
+    "boundaries": [
+      {
+        "from": "cp01",
+        "to": "cp02",
+        "type": "tunnel",
+        "durationSeconds": 4.0,
+        "in": 1.4,
+        "hold": 1.0,
+        "fadeOut": 1.6
+      },
+      {
+        "from": "cp02",
+        "to": "cp03",
+        "type": "rainFog",
+        "durationSeconds": 4.6,
+        "in": 1.8,
+        "hold": 0.8,
+        "fadeOut": 2.0
+      },
+      {
+        "from": "cp03",
+        "to": "cp04",
+        "type": "mistVeil",
+        "durationSeconds": 4.4,
+        "in": 1.8,
+        "hold": 0.8,
+        "fadeOut": 1.8
+      },
+      {
+        "from": "cp04",
+        "to": "cp05",
+        "type": "tunnel",
+        "durationSeconds": 4.0,
+        "in": 1.4,
+        "hold": 1.0,
+        "fadeOut": 1.6
+      }
+    ]
   },
   "free": true
 }

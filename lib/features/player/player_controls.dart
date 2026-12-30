@@ -31,6 +31,12 @@ class PlayerControls extends StatelessWidget {
   /// 打开路段列表
   final VoidCallback? onOpenChapters;
 
+  /// 暂停/继续（由播放页接管，以便过渡中先完成过渡再暂停）
+  final VoidCallback? onTogglePause;
+
+  /// 是否处于「过渡结束后将暂停」的待暂停状态
+  final bool pausePending;
+
   const PlayerControls({
     required this.engine,
     required this.visible,
@@ -38,6 +44,8 @@ class PlayerControls extends StatelessWidget {
     this.onPreviousSegment,
     this.onNextSegment,
     this.onOpenChapters,
+    this.onTogglePause,
+    this.pausePending = false,
     super.key,
   });
 
@@ -82,10 +90,12 @@ class PlayerControls extends StatelessWidget {
                   enabled: onPreviousSegment != null,
                 ),
                 RoundButton(
-                  icon: engine.isPaused ? Icons.play_arrow : Icons.pause,
-                  label: engine.isPaused ? '继续' : '暂停',
+                  icon: (engine.isPaused || pausePending)
+                      ? Icons.play_arrow
+                      : Icons.pause,
+                  label: (engine.isPaused || pausePending) ? '继续' : '暂停',
                   onTap: () {
-                    engine.togglePause();
+                    (onTogglePause ?? engine.togglePause)();
                     onToggleVisibility();
                   },
                 ),
@@ -150,23 +160,27 @@ class _SpeedIndicator extends StatelessWidget {
             width: 52,
             height: 48,
             alignment: Alignment.center,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  '${engine.globalSpeed.toStringAsFixed(1)}×',
-                  style: TextStyle(
-                    color: tooFast ? Colors.orange : Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '${engine.globalSpeed.toStringAsFixed(1)}×',
+                    style: TextStyle(
+                      color: tooFast ? Colors.orange : Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-                if (tooFast)
-                  const Text(
-                    '偏快',
-                    style: TextStyle(color: Colors.orange, fontSize: 9),
-                  ),
-              ],
+                  if (tooFast)
+                    const Text(
+                      '偏快',
+                      style: TextStyle(color: Colors.orange, fontSize: 9),
+                    ),
+                ],
+              ),
             ),
           ),
         );

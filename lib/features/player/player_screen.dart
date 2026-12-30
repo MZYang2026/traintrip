@@ -76,6 +76,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// 退出前是否已写盘（避免 pop 与 dispose 重复保存）
   bool _progressSaved = false;
 
+  /// 过渡期间点了暂停：等过渡走完到稳定画面后再真正暂停
+  bool _pauseAfterTransition = false;
+
   /// 是否显示全程完播卡片（提供「再次观看」等操作）
   bool _showCompletion = false;
 
@@ -193,6 +196,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       // 读取 iOS 原生的「减弱透明度」（非 iOS 走保守回落）
       final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
       a11y.refresh(reduceMotion: reduceMotion);
+      _transition.reduceMotion = a11y.reduceMotion || reduceMotion;
       _preloadCurrentSegment();
       // 暂停/继续时同步屏幕常亮（首帧后再接线，避免 initState 中途发起桥接调用）
       _engine.addListener(_onEngineChanged);
@@ -216,6 +220,22 @@ class _PlayerScreenState extends State<PlayerScreen>
   void _onA11yChanged() {
     if (!mounted || _a11y == null) return;
     _a11y!.applyTo(_engine);
+    _transition.reduceMotion = _a11y!.reduceMotion;
+  }
+
+  /// 过渡刚结束（帧后回调）：应用待暂停、刷新 HUD/控件
+  void _onTransitionEnded() {
+    if (!mounted) return;
+    final shouldPause = _pauseAfterTransition;
+    if (shouldPause) {
+      _pauseAfterTransition = false;
+      _hideTimer?.cancel();
+      _engine.setPaused(true);
+    }
+    setState(() {
+      if (shouldPause) _controlsVisible = true;
+    });
+    if (shouldPause) _syncKeepAwake();
   }
 
   /// 引擎状态变化（主要是暂停/继续）→ 同步屏幕常亮
@@ -239,6 +259,12 @@ class _PlayerScreenState extends State<PlayerScreen>
     _hideTimer?.cancel();
     _hintTimer?.cancel();
     _hintTimer = null;
+    _pauseAfterTransition = false;
+    // 过渡中退后台/来电：直接进入新段稳定画面，不留在半黑屏/半雾幕
+    if (_transition.isTransitioning) {
+      _transition.finishTransitionImmediately();
+      _recordCurrentProgress(persist: true);
+    }
     if (!_engine.isPaused) {
       _engine.setPaused(true);
     }
@@ -315,6 +341,28 @@ class _PlayerScreenState extends State<PlayerScreen>
     super.dispose();
   }
 
+  /// 暂停/继续：过渡中先走完过渡到稳定画面，再真正暂停
+  void _togglePause() {
+    if (_pauseAfterTransition) {
+      // 过渡中再次点击 = 取消待暂停，继续正常播放
+      setState(() => _pauseAfterTransition = false);
+      _scheduleHide();
+      return;
+    }
+    if (_engine.isPaused) {
+      _engine.setPaused(false);
+      _scheduleHide();
+      return;
+    }
+    if (_transition.isTransitioning) {
+      setState(() => _pauseAfterTransition = true);
+      _hideTimer?.cancel();
+      return;
+    }
+    _engine.setPaused(true);
+    _scheduleHide();
+  }
+
   /// 段落切换回调：同步引擎索引与旅途事件调度器
   ///
   /// ⚠️ 两件事都必须做：
@@ -323,23 +371,31 @@ class _PlayerScreenState extends State<PlayerScreen>
   ///   2. 同步事件调度——否则旧段事件（进站减速等）继续作用在新画面上，
   ///      实测出现过「画面已是 cp02，速度却仍是 cp01 的 0.41×」。
   void _onSegmentChanged(Segment segment, double localSeconds) {
-    // 1. 引擎段索引
     final idx = widget.journey.segments.indexOf(segment);
-    if (idx >= 0 && idx != _engine.segmentIndex) {
-      _engine.jumpToSegment(idx);
-    }
-
-    // 2. 事件调度
-    if (segment.id == _fxSegmentId) return;
+    if (segment.id == _fxSegmentId && idx == _engine.segmentIndex) return;
     _fxSegmentId = segment.id;
-    _fx.loadSegment(
-      director: JourneyEventDirector.forSegment(
-        segmentId: segment.id,
-        segmentSeconds: segment.durationSeconds,
-        events: segment.events,
-      ),
-      startAt: localSeconds,
-    );
+
+    // ⚠️ 该回调发生在 build 阶段：engine.jumpToSegment / fx.loadSegment
+    //    都会 notifyListeners()，直接调用会触发
+    //    "setState() or markNeedsBuild() called during build"。
+    //    因此推迟到帧后执行，仅延迟一帧，不影响画面（渲染用 transition 状态）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_fxSegmentId != segment.id) return; // 已被更新的切换取代
+      final latest = _transition.state;
+      if (latest.segment.id != segment.id) return;
+      if (idx >= 0 && idx != _engine.segmentIndex) {
+        _engine.jumpToSegment(idx);
+      }
+      _fx.loadSegment(
+        director: JourneyEventDirector.forSegment(
+          segmentId: segment.id,
+          segmentSeconds: segment.durationSeconds,
+          events: segment.events,
+        ),
+        startAt: latest.localSeconds,
+      );
+    });
   }
 
   // ───── 章节导航与完播 ─────
@@ -374,7 +430,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (index == _transition.index || segs.length <= 1) {
       _transition.restartCurrent(startSeconds: start);
     } else {
-      _transition.jumpTo(index, animate: false, startSeconds: start);
+      // G9：手动跳段使用 0.7s 交叉淡化（减弱动态效果 0.35s）
+      _transition.jumpTo(index, animate: true, startSeconds: start);
     }
 
     // 同步引擎窗口、事件时间轴与素材预载
@@ -495,6 +552,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     setState(() {
       _showCompletion = false;
       _completionPending = false;
+      _pauseAfterTransition = false;
       _controlsVisible = true;
     });
     _jumpToSegment(0);
@@ -555,8 +613,13 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// 控件淡出：默认 3.5 秒后
   void _scheduleHide() {
     _hideTimer?.cancel();
+    // 过渡中待暂停时不要提前隐藏控件，等过渡结束显示「继续」
+    if (_pauseAfterTransition) return;
     _hideTimer = Timer(const Duration(milliseconds: 3500), () {
-      if (mounted && !_engine.isPaused) {
+      if (mounted &&
+          !_engine.isPaused &&
+          !_pauseAfterTransition &&
+          !_transition.isTransitioning) {
         setState(() => _controlsVisible = false);
         // 控件刚隐藏时正是提示「轻点画面显示控制」的最佳时机
         _maybeShowFirstUseHint();
@@ -637,10 +700,21 @@ class _PlayerScreenState extends State<PlayerScreen>
                 // 但那是"事后"动作，可能出现标签滞后一帧甚至不更新。
                 // 以 transition 为唯一真相源，标签与画面必然一致。
                 final transState = _transition.state;
-                final segment = transState.segment;
+                final transitioning = transState.isTransitioning;
                 final segs = widget.journey.segments;
                 final segIndex = _transition.index
                     .clamp(0, segs.isEmpty ? 0 : segs.length - 1);
+
+                // G8/G9：章节标题延后到过渡结束再更新，避免遮挡中途提前跳变
+                final hudSegment = transitioning && transState.previous != null
+                    ? transState.previous!
+                    : transState.segment;
+                final hudIndex = transitioning && transState.previous != null
+                    ? segs.indexOf(hudSegment).clamp(0, segs.length - 1)
+                    : segIndex;
+                final hudLocal = transitioning && transState.previous != null
+                    ? transState.previousSeconds
+                    : transState.localSeconds;
 
                 final controlsVisible = _controlsVisible && !_showCompletion;
 
@@ -663,6 +737,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                           //    否则旧段事件（进站减速等）会继续作用在新画面上。
                           onSegmentChanged: _onSegmentChanged,
                           onCompleted: _maybeScheduleCompletion,
+                          onTransitionEnded: _onTransitionEnded,
                         ),
                       ),
 
@@ -697,11 +772,11 @@ class _PlayerScreenState extends State<PlayerScreen>
                                 ? Duration.zero
                                 : const Duration(milliseconds: 400),
                             child: _ChapterHud(
-                              index: segIndex,
+                              index: hudIndex,
                               total: segs.length,
-                              name: segment.name,
-                              localSeconds: transState.localSeconds,
-                              durationSeconds: segment.durationSeconds,
+                              name: hudSegment.name,
+                              localSeconds: hudLocal,
+                              durationSeconds: hudSegment.durationSeconds,
                             ),
                           ),
                         ),
@@ -737,13 +812,17 @@ class _PlayerScreenState extends State<PlayerScreen>
                         child: PlayerControls(
                           engine: _engine,
                           visible: controlsVisible,
+                          pausePending: _pauseAfterTransition,
                           onToggleVisibility: _scheduleHide,
+                          onTogglePause: _togglePause,
                           onPreviousSegment:
                               segIndex > 0 ? _goPreviousSegment : null,
                           onNextSegment: segIndex < segs.length - 1
                               ? _goNextSegment
                               : null,
-                          onOpenChapters: _openChaptersFromControls,
+                          // 过渡中禁止打开路段列表，等稳定画面后再放开
+                          onOpenChapters:
+                              transitioning ? null : _openChaptersFromControls,
                         ),
                       ),
                     ),
@@ -769,6 +848,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                         icon: Icons.tune,
                         label: '设置',
                         visible: controlsVisible,
+                        enabled: !transitioning,
                         reduceMotion: _a11y?.reduceMotion ?? false,
                         onTap: _openSettings,
                       ),
@@ -1085,6 +1165,7 @@ class _TopBarButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool visible;
+  final bool enabled;
   final bool reduceMotion;
   final VoidCallback onTap;
 
@@ -1094,6 +1175,7 @@ class _TopBarButton extends StatelessWidget {
     required this.visible,
     required this.reduceMotion,
     required this.onTap,
+    this.enabled = true,
   });
 
   @override
@@ -1109,16 +1191,18 @@ class _TopBarButton extends StatelessWidget {
               : const Duration(milliseconds: 280),
           child: Semantics(
             button: true,
+            enabled: enabled,
             label: label,
             child: InkResponse(
-              onTap: onTap,
+              onTap: enabled ? onTap : null,
               radius: 24,
               child: SizedBox(
                 width: 44,
                 height: 44,
                 child: Icon(
                   icon,
-                  color: Colors.white.withValues(alpha: 0.7),
+                  color: Colors.white
+                      .withValues(alpha: enabled ? 0.7 : 0.24),
                   size: 22,
                 ),
               ),

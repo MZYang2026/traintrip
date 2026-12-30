@@ -62,14 +62,18 @@ void main() {
           reason: '旧段时间必须继续走，否则画面会"卡住再跳"');
     });
 
-    test('旧段时间从 0 递增（而非从 60 起跳）', () {
+    test('旧段从段末位置继续，不回到 0 秒', () {
       final c = SegmentTransitionController.manual(
         segments: [_seg('cp01', 1), _seg('cp02', 1)],
         spec: const TransitionSpec(durationSeconds: 2),
       );
       c.tickForTest(60);
-      expect(c.state.previousSeconds, lessThan(0.1),
-          reason: '过渡起点的旧段局部时间应接近 0');
+      // G9：切换瞬间旧段停在段末（60s），而不是跳回 0s
+      expect(c.state.previousSeconds, closeTo(60, 1e-6),
+          reason: '旧段应从段末继续滚动，不得回到开头');
+      c.tickForTest(0.5);
+      expect(c.state.previousSeconds, closeTo(60.5, 1e-6),
+          reason: '过渡期间旧段持续向前滚动');
     });
   });
 
@@ -94,16 +98,22 @@ void main() {
         segments: [_seg('cp01', 1), _seg('cp02', 1)],
         spec: const TransitionSpec(durationSeconds: 4), // 长过渡便于观测
       );
-      // 推进到过渡中 1.0s
-      for (var i = 0; i < 61 * 60; i++) {
+      // 推进到刚进入过渡
+      for (var i = 0; i < 62 * 60; i++) {
         c.tickForTest(1 / 60);
-        if (c.state.previousSeconds >= 1.0) break;
+        if (c.state.isTransitioning) break;
+      }
+      // 再走 1.0s 到过渡中段
+      final startPrev = c.state.previousSeconds;
+      for (var i = 0; i < 60; i++) {
+        c.tickForTest(1 / 60);
       }
       final a = c.state;
       final localA = a.localSeconds;
       final prevA = a.previousSeconds;
-      expect(prevA, closeTo(1.0, 0.02));
-      expect(localA, closeTo(1.0, 0.02), reason: '此刻两段刚各自起算，相等');
+      expect(prevA, closeTo(startPrev + 1.0, 0.04),
+          reason: '旧段从段末继续前进');
+      expect(localA, closeTo(1.0, 0.04), reason: '新段从 0 起算');
 
       // 再走 0.5s，两者都应 +0.5（但**不能**用同一个变量驱动）
       for (var i = 0; i < 30; i++) {

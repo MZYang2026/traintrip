@@ -12,8 +12,14 @@
 //    引擎的 _onTick 只更新 elapsed.value，**不调用 notifyListeners()**，
 //    所以外层 AnimatedBuilder 不会每帧重建。若把 tick 放在外层 build 里，
 //    时间轴将永久冻结——实测表现为"画面完全静止，像素差 0.00"。
+//
+// G9：
+//  · 过渡期间两个场景共用控制器混合后的 baseSpeed，速度无阶跃。
+//  · 暂停状态下的手动跳段由本地 Ticker 按真实时间推进过渡，
+//    并按真实时间走完后停在稳定画面。
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../core/engine/journey_engine.dart';
 import '../../core/engine/kinematics.dart';
@@ -39,6 +45,9 @@ class SegmentScene extends StatelessWidget {
   /// 是否渲染近景层（无障碍/省电时关闭）
   final bool showForeground;
 
+  /// 路段基础速度倍率（过渡期间由控制器混合）
+  final double baseSpeedMultiplier;
+
   const SegmentScene({
     required this.segment,
     required this.engine,
@@ -46,6 +55,7 @@ class SegmentScene extends StatelessWidget {
     required this.viewportHeight,
     required this.localSeconds,
     required this.showForeground,
+    this.baseSpeedMultiplier = 1.0,
     super.key,
   });
 
@@ -75,6 +85,7 @@ class SegmentScene extends StatelessWidget {
         viewportHeight: viewportHeight,
         layerIndex: kDrawOrder.indexOf(role),
         localTimeOverride: localSeconds,
+        baseSpeedMultiplier: baseSpeedMultiplier,
       );
     }
 
@@ -96,7 +107,7 @@ class SegmentScene extends StatelessWidget {
 ///
 /// 正确做法：本组件自己监听 `engine.elapsed`，在 builder 内 tick，
 /// 使"重建链"与"时间推进"闭合成环。
-class SegmentTransitionView extends StatelessWidget {
+class SegmentTransitionView extends StatefulWidget {
   final SegmentTransitionController controller;
   final JourneyEngine engine;
   final double viewportWidth;
@@ -109,6 +120,9 @@ class SegmentTransitionView extends StatelessWidget {
   /// 线路完播回调（末段到达终点时触发，可能在 build 阶段调用，勿直接 setState）
   final VoidCallback? onCompleted;
 
+  /// 过渡结束回调（帧后触发，可安全 setState / 暂停引擎）
+  final VoidCallback? onTransitionEnded;
+
   const SegmentTransitionView({
     required this.controller,
     required this.engine,
@@ -117,21 +131,87 @@ class SegmentTransitionView extends StatelessWidget {
     required this.showForeground,
     this.onSegmentChanged,
     this.onCompleted,
+    this.onTransitionEnded,
     super.key,
   });
 
   @override
+  State<SegmentTransitionView> createState() => _SegmentTransitionViewState();
+}
+
+class _SegmentTransitionViewState extends State<SegmentTransitionView>
+    with SingleTickerProviderStateMixin {
+  /// 仅在「引擎已暂停但过渡仍在进行」（暂停状态手动跳段）时启用，
+  /// 按真实帧间隔推进过渡；平时不常驻，避免暂停时仍每帧出帧耗电。
+  Ticker? _ticker;
+  Duration _lastTick = Duration.zero;
+
+  bool _lastSeenTransitioning = false;
+
+  void _startTicker() {
+    if (!widget.engine.isPaused) return;
+    if (!widget.controller.isTransitioning) return;
+    _ticker ??= createTicker(_onTick);
+    if (!_ticker!.isActive) {
+      _lastTick = Duration.zero;
+      _ticker!.start();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final dt = (elapsed - _lastTick).inMicroseconds / 1e6;
+    _lastTick = elapsed;
+    // 引擎恢复播放后由 tick() 按引擎帧推进，不能让 Ticker 重复累加
+    if (!widget.engine.isPaused) {
+      _ticker?.stop();
+      return;
+    }
+    final controller = widget.controller;
+    if (controller.isTransitioning && dt > 0) {
+      controller.advanceTransition(dt);
+    }
+    if (mounted) setState(() {});
+    if (!controller.isTransitioning) {
+      _ticker?.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<double>(
-      valueListenable: engine.elapsed,
+      valueListenable: widget.engine.elapsed,
       builder: (context, elapsed, _) {
         // ⚠️ 每帧推进时间轴——这是画面能动的唯一来源
-        controller.tick(elapsed, paused: engine.isPaused);
-        final state = controller.state;
+        widget.controller.tick(elapsed, paused: widget.engine.isPaused);
+        final state = widget.controller.state;
 
         // 段落变化时通知外部（事件调度需换到新段的时间轴）
-        onSegmentChanged?.call(state.segment, state.localSeconds);
-        if (state.isCompleted) onCompleted?.call();
+        widget.onSegmentChanged?.call(state.segment, state.localSeconds);
+        if (state.isCompleted) widget.onCompleted?.call();
+
+        final transitioning = state.isTransitioning;
+
+        // 过渡刚结束：帧后通知外部（用于「先完成过渡再暂停」与 HUD 刷新）
+        if (_lastSeenTransitioning && !transitioning) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.onTransitionEnded?.call();
+          });
+        }
+        _lastSeenTransitioning = transitioning;
+
+        // 暂停状态下的过渡需要本地 Ticker 推进
+        if (transitioning && widget.engine.isPaused) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _startTicker();
+          });
+        }
 
         final prev = state.previous;
 
@@ -143,27 +223,29 @@ class SegmentTransitionView extends StatelessWidget {
               opacity: state.currentOpacity,
               child: SegmentScene(
                 segment: state.segment,
-                engine: engine,
-                viewportWidth: viewportWidth,
-                viewportHeight: viewportHeight,
+                engine: widget.engine,
+                viewportWidth: widget.viewportWidth,
+                viewportHeight: widget.viewportHeight,
                 // ⚠️ 始终用段内局部时间：idle 时用引擎全局 elapsed 会让
                 //    画面前后相位脱节——换段时画面从全局时间继续，
                 //    而进度条和事件从 0 起算，且过渡结束瞬间还会跳帧。
                 localSeconds: state.localSeconds,
-                showForeground: showForeground,
+                showForeground: widget.showForeground,
+                baseSpeedMultiplier: state.baseSpeed,
               ),
             ),
-            if (prev != null && state.isTransitioning)
+            if (prev != null && transitioning)
               Opacity(
                 opacity: state.previousOpacity,
                 child: SegmentScene(
                   segment: prev,
-                  engine: engine,
-                  viewportWidth: viewportWidth,
-                  viewportHeight: viewportHeight,
-                  // 旧段用过渡内时间，继续滚动（约束 1）
+                  engine: widget.engine,
+                  viewportWidth: widget.viewportWidth,
+                  viewportHeight: widget.viewportHeight,
+                  // 旧段从切换瞬间的位置继续滚动（约束 1）
                   localSeconds: state.previousSeconds,
-                  showForeground: showForeground,
+                  showForeground: widget.showForeground,
+                  baseSpeedMultiplier: state.baseSpeed,
                 ),
               ),
           ],

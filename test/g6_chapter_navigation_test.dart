@@ -134,10 +134,12 @@ void main() {
     expect(find.text('第一段'), findsOneWidget);
     expect(find.textContaining('剩余 '), findsOneWidget);
 
-    // 下一段
+    // 下一段（G9：手动跳段为 0.7s 交叉淡化，HUD 在过渡结束后更新）
     await tester.tap(find.byIcon(Icons.skip_next));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     final controls = find.byType(PlayerControls);
     final engine = tester.widget<PlayerControls>(controls).engine;
@@ -153,6 +155,9 @@ void main() {
 
     // 上一段返回
     await tester.tap(find.byIcon(Icons.skip_previous));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
     expect(find.text('第 1/2 段'), findsOneWidget);
     expect(engine.currentSegment?.id, 's1');
@@ -173,9 +178,12 @@ void main() {
     final engine = tester.widget<PlayerControls>(controls).engine;
 
     // 先切到第二段，让 s1 成为「已看完」的非当前段
+    // （G9：手动跳段需要等 0.7s 过渡结束，期间路段列表入口置灰）
     await tester.tap(find.byIcon(Icons.skip_next));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     // 打开路段列表
     await tester.tap(find.byIcon(Icons.format_list_bulleted));
@@ -195,7 +203,10 @@ void main() {
       find.descendant(of: sheet, matching: find.text('第一段')),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    await tester.pump();
 
     expect(find.byType(ChapterSheet), findsNothing);
     expect(engine.isPaused, isFalse, reason: '选段结束后应恢复播放');

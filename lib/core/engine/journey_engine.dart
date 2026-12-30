@@ -266,9 +266,15 @@ class JourneyEngine extends ChangeNotifier {
   /// ⚠️ 段落过渡的关键：过渡期间新旧两段各自用自己的局部时间，
   /// 若都走 [offsetFor]（内部用全局 elapsed），
   /// 两段会共用同一时间基准 → 偏移量打架，画面出现不自然的同步。
-  double offsetForAt(LayerSpec layer, double viewportWidth, double time) {
+  double offsetForAt(
+    LayerSpec layer,
+    double viewportWidth,
+    double time, {
+    double baseSpeedMultiplier = 1.0,
+  }) {
     final loop = viewportWidth * kLoopMultiplier;
-    final distance = time * layer.baseSpeed * effectiveSpeed;
+    final distance =
+        time * layer.baseSpeed * effectiveSpeed * baseSpeedMultiplier;
     return distance % loop;
   }
 

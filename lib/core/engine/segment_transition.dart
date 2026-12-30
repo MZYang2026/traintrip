@@ -11,15 +11,18 @@
 //
 //  1. **旧段在过渡期间必须继续滚动**
 //     若冻结或清零时间，用户会看到画面"卡住再跳"。
-//
 //  2. **新段从自身时间 0 起算**
 //     否则两段共用同一个 elapsed，偏移量会打架。
-//
 //  3. **单段线路必须优雅跳过**
 //     切到自己不算过渡。若不处理，每 8 分钟会卡一次。
-//
 //  4. **过渡不可被暂停打断**
 //     暂停只应冻结时间推进，不应让过渡卡在半途。
+//
+// G8/G9 规则：
+//  · 自动换段按边界配置使用不同时长与分镜类型（tunnel / rainFog / mistVeil）。
+//  · 手动跳段统一 0.7s 交叉淡化（减弱动态效果 0.35s）。
+//  · 过渡计时独立于段内时间线，暂停状态下也可由 [advanceTransition] 推进。
+//  · 速度在过渡期间按 smoothstep 平滑混合；减弱动态效果时直接取新段速度。
 
 import 'package:flutter/foundation.dart';
 
@@ -52,13 +55,30 @@ class SegmentTransitionState {
   /// 当前段内的局部时间（秒）
   final double localSeconds;
 
-  /// 过渡进度 0~1（idle 时为 1）
+  /// 过渡进度 0~1（idle 时为 1，已套 smoothstep）
   final double progress;
 
   /// 旧段在过渡期间应显示的时间（秒）
+  ///
+  /// ⚠️ G9 起从旧段切换瞬间的实际位置继续递增，不再从 0 重播。
   final double previousSeconds;
 
   final TransitionPhase phase;
+
+  /// 过渡类型（自动换段来自边界配置；手动跳段恒为 crossfade）
+  final BoundaryTransitionKind transitionKind;
+
+  /// 过渡已经过的秒数
+  final double transitionElapsed;
+
+  /// 过渡总时长（秒）
+  final double transitionDuration;
+
+  /// 是否手动跳段
+  final bool isManual;
+
+  /// 当前混合后的路段基础速度倍率
+  final double baseSpeed;
 
   const SegmentTransitionState({
     required this.segment,
@@ -67,6 +87,11 @@ class SegmentTransitionState {
     this.progress = 1.0,
     this.previousSeconds = 0,
     this.phase = TransitionPhase.idle,
+    this.transitionKind = BoundaryTransitionKind.crossfade,
+    this.transitionElapsed = 0,
+    this.transitionDuration = 0,
+    this.isManual = false,
+    this.baseSpeed = 1.0,
   });
 
   bool get isTransitioning => phase == TransitionPhase.transitioning;
@@ -96,8 +121,19 @@ class SegmentTransitionController extends ChangeNotifier {
   double _segmentStart = 0;
   double _now = 0;
 
-  /// 过渡起点时刻（局部）
-  double? _transitionStart;
+  /// 过渡运行态（null 表示不在过渡中）
+  int? _fromIndex;
+
+  /// 旧段在切换瞬间的段内时间（秒）
+  double _fromStartLocal = 0;
+
+  double _transitionElapsed = 0;
+  double _transitionDuration = 0;
+  BoundaryTransitionKind _transitionKind = BoundaryTransitionKind.crossfade;
+  bool _manualTransition = false;
+
+  /// 减弱动态效果（无障碍）：自动改 1.0s 直接交叉淡化，手动 0.35s
+  bool reduceMotion = false;
 
   /// 是否已停在末段末尾（线路完播）
   bool _completed = false;
@@ -109,7 +145,8 @@ class SegmentTransitionController extends ChangeNotifier {
   })  : _segments = List.unmodifiable(journey.segments),
         _spec = journey.transition,
         _stopAtEnd = stopAtEnd,
-        _index = startIndex.clamp(0, journey.segments.isEmpty ? 0 : journey.segments.length - 1);
+        _index = startIndex
+            .clamp(0, journey.segments.isEmpty ? 0 : journey.segments.length - 1);
 
   SegmentTransitionController.manual({
     required List<Segment> segments,
@@ -126,6 +163,18 @@ class SegmentTransitionController extends ChangeNotifier {
   /// 路段是否可切换（单段线路恒为 false）
   bool get canTransition => _segments.length > 1;
 
+  /// 当前是否有过渡在进行
+  bool get isTransitioning => _fromIndex != null;
+
+  /// 当前过渡类型
+  BoundaryTransitionKind get transitionKind => _transitionKind;
+
+  /// 当前过渡时长（秒）
+  double get transitionDuration => _transitionDuration;
+
+  /// 当前是否为手动跳段过渡
+  bool get isManualTransition => _manualTransition;
+
   /// 当前状态
   SegmentTransitionState get state {
     final seg = _segments[_index];
@@ -136,68 +185,116 @@ class SegmentTransitionController extends ChangeNotifier {
         segment: seg,
         localSeconds: seg.durationSeconds,
         phase: TransitionPhase.completed,
+        baseSpeed: seg.baseSpeed,
       );
     }
 
     final local = _now - _segmentStart;
 
-    if (_transitionStart == null) {
+    if (_fromIndex == null) {
       return SegmentTransitionState(
         segment: seg,
         localSeconds: local,
         phase: TransitionPhase.idle,
+        baseSpeed: seg.baseSpeed,
       );
     }
 
-    final ts = _transitionStart!;
-    final elapsed = _now - ts;
-
-    // 过渡进行中
-    if (elapsed < _spec.durationSeconds) {
-      // ⚠️ 曲线在这里套一次，UI 直接用 progress，勿重复
-      final raw = (elapsed / _spec.durationSeconds).clamp(0.0, 1.0);
-      return SegmentTransitionState(
-        segment: seg,
-        previous: _segments[(_index - 1 + _segments.length) % _segments.length],
-        localSeconds: local,
-        progress: transitionCurve(raw),
-        // ⚠️ 旧段继续推进，不得清零（约束 1）
-        previousSeconds: elapsed,
-        phase: TransitionPhase.transitioning,
-      );
-    }
-
-    // 过渡已完成（由 tick 内部的收尾逻辑清空标记）
+    final from = _segments[_fromIndex!];
+    final raw = _transitionDuration > 0
+        ? (_transitionElapsed / _transitionDuration).clamp(0.0, 1.0)
+        : 1.0;
+    final eased = transitionCurve(raw);
+    final prevSeg = from;
     return SegmentTransitionState(
       segment: seg,
+      previous: prevSeg,
       localSeconds: local,
-      phase: TransitionPhase.idle,
+      progress: eased,
+      // ⚠️ 旧段从切换瞬间的位置继续滚动（约束 1 + G9 修复）
+      previousSeconds: _fromStartLocal + _transitionElapsed,
+      phase: TransitionPhase.transitioning,
+      transitionKind: _transitionKind,
+      transitionElapsed: _transitionElapsed,
+      transitionDuration: _transitionDuration,
+      isManual: _manualTransition,
+      baseSpeed: _blendedBaseSpeed(prevSeg, seg, eased),
     );
   }
 
-  /// 推进时钟
+  double _blendedBaseSpeed(Segment from, Segment to, double eased) {
+    // 减弱动态效果：不做速度混合动画，直接采用新段速度
+    if (reduceMotion) return to.baseSpeed;
+    return from.baseSpeed + (to.baseSpeed - from.baseSpeed) * eased;
+  }
+
+  /// 推进段内时间线（引擎时间）
   ///
-  /// [paused] 为 true 时只更新基准不推进时间——
-  /// 保持约束 4：暂停不打断过渡进度，只是把它"冻住"。
+  /// [paused] 为 true 时不推进。过渡进度由同一帧的 dt 推进；
+  /// 若引擎已暂停（例如暂停状态下手动跳段），由渲染层通过
+  /// [advanceTransition] 按真实帧间隔推进，保证过渡不被冻结。
   void tick(double elapsedSeconds, {required bool paused}) {
     if (paused) return;
+    final dtRaw = elapsedSeconds - _now;
+    final dt = dtRaw > 0 ? dtRaw : 0.0;
     _now = elapsedSeconds;
+    if (_fromIndex != null) {
+      if (dt > 0) {
+        _transitionElapsed += dt;
+        if (_transitionElapsed >= _transitionDuration) {
+          _clearTransition();
+          notifyListeners();
+          return;
+        }
+      }
+      notifyListeners();
+      return;
+    }
     _checkBoundary();
     notifyListeners();
   }
 
-  /// 单测用：直接推进
+  /// 按真实时间推进过渡（与引擎暂停无关）
+  ///
+  /// 用于暂停状态下手动跳段的淡入淡出；正常播放时由 [tick] 推进。
+  void advanceTransition(double dt) {
+    if (_fromIndex == null || _completed) return;
+    if (dt <= 0) return;
+    _transitionElapsed += dt;
+    if (_transitionElapsed >= _transitionDuration) {
+      _clearTransition();
+    }
+    notifyListeners();
+  }
+
+  /// 单测用：直接推进（同时推进段内时间线与过渡时钟）
   @visibleForTesting
   void tickForTest(double delta) {
+    if (delta <= 0) return;
     _now += delta;
+    if (_fromIndex != null) {
+      _transitionElapsed += delta;
+      if (_transitionElapsed >= _transitionDuration) {
+        _clearTransition();
+      }
+      notifyListeners();
+      return;
+    }
     _checkBoundary();
+    notifyListeners();
+  }
+
+  /// 立即结束当前过渡（退到后台/来电等场景）
+  void finishTransitionImmediately() {
+    if (_fromIndex == null) return;
+    _clearTransition();
     notifyListeners();
   }
 
   /// 手动跳转到指定路段
   ///
-  /// [animate] 为 false 时立即切换（章节导航用），不触发交叉淡化；
-  /// [startSeconds] 用于从该路段已保存的位置继续观看。
+  /// [animate] 默认 true：使用手动过渡（0.7s 交叉淡化）；
+  /// 为 false 时立即切换。 [startSeconds] 指定新段起点。
   void jumpTo(
     int index, {
     bool animate = true,
@@ -208,10 +305,34 @@ class SegmentTransitionController extends ChangeNotifier {
     final target = ((index % n) + n) % n;
     final safeStart = _safeStart(startSeconds);
     if (target == _index && !_completed && safeStart <= 0) return;
-    _index = target;
+    if (target == _index) {
+      restartCurrent(startSeconds: safeStart);
+      return;
+    }
+
+    if (!animate) {
+      _clearTransition();
+      _completed = false;
+      _index = target;
+      _segmentStart = _now - safeStart;
+      notifyListeners();
+      return;
+    }
+
+    // 手动过渡：旧段从当前位置继续滚动
+    final fromIndex = _index;
+    final fromLocal = (_now - _segmentStart).clamp(
+      0.0,
+      _segments[fromIndex].durationSeconds,
+    );
     _completed = false;
-    _segmentStart = _now - safeStart;
-    _transitionStart = animate ? _now : null;
+    _startTransition(
+      fromIndex: fromIndex,
+      toIndex: target,
+      fromLocal: fromLocal,
+      toStartSeconds: safeStart,
+      manual: true,
+    );
     notifyListeners();
   }
 
@@ -219,8 +340,8 @@ class SegmentTransitionController extends ChangeNotifier {
   ///
   /// 与 [jumpTo] 不同，单段线路也可用；也会清除完播停留状态。
   void restartCurrent({double startSeconds = 0}) {
+    _clearTransition();
     _completed = false;
-    _transitionStart = null;
     _segmentStart = _now - _safeStart(startSeconds);
     notifyListeners();
   }
@@ -240,22 +361,53 @@ class SegmentTransitionController extends ChangeNotifier {
   /// 是否已线路完播
   bool get isCompleted => _completed;
 
+  void _startTransition({
+    required int fromIndex,
+    required int toIndex,
+    required double fromLocal,
+    required double toStartSeconds,
+    required bool manual,
+  }) {
+    final fromSeg = _segments[fromIndex];
+    final toSeg = _segments[toIndex];
+    final reduce = reduceMotion;
+
+    final kind = (manual || reduce)
+        ? BoundaryTransitionKind.crossfade
+        : _spec.kindFor(fromSeg.id, toSeg.id);
+    final duration = manual
+        ? (reduce
+            ? _spec.manualReduceMotionDurationSeconds
+            : _spec.manualDurationSeconds)
+        : (reduce
+            ? _spec.reduceMotionDurationSeconds
+            : _spec.autoDurationFor(fromSeg.id, toSeg.id));
+
+    _fromIndex = fromIndex;
+    _fromStartLocal = fromLocal;
+    _transitionElapsed = 0;
+    _transitionDuration = duration > 0 ? duration : 0.001;
+    _transitionKind = kind;
+    _manualTransition = manual;
+    _index = toIndex;
+    _segmentStart = _now - toStartSeconds;
+  }
+
+  void _clearTransition() {
+    _fromIndex = null;
+    _fromStartLocal = 0;
+    _transitionElapsed = 0;
+    _transitionDuration = 0;
+    _transitionKind = BoundaryTransitionKind.crossfade;
+    _manualTransition = false;
+  }
+
   /// 检查是否到达本段末尾
   void _checkBoundary() {
+    if (_segments.isEmpty) return;
     // 约束 3：单段不切——但若要求末段停留，仍需在末尾进入完播状态
     if (_segments.length <= 1 && !_stopAtEnd) return;
-
-    // 过渡收尾：已过时长则清空标记
-    // ⚠️ 这段若缺失，`_transitionStart` 会永久非空，
-    //    导致 state 永远停在 transitioning 分支、且不再触发新切段。
-    if (_transitionStart != null) {
-      if (_now - _transitionStart! >= _spec.durationSeconds) {
-        _transitionStart = null;
-      }
-      return;
-    }
-
-    if (_completed) return;
+    if (_fromIndex != null || _completed) return;
 
     final seg = _segments[_index];
     final local = _now - _segmentStart;
@@ -264,21 +416,24 @@ class SegmentTransitionController extends ChangeNotifier {
     // 末段完播：停留在终点，等待用户选择再次观看或换段
     if (_stopAtEnd && _index == _segments.length - 1) {
       _completed = true;
-      _transitionStart = null;
       return;
     }
 
-    // 到段末 → 启动过渡，并把新段的局部时间归零
-    _index = (_index + 1) % _segments.length;
-    _transitionStart = _now;
-    _segmentStart = _now; // 新段从 0 起算（约束 2）
+    // 到段末 → 启动自动过渡（新段从 0 起算）
+    final fromIndex = _index;
+    final toIndex = (_index + 1) % _segments.length;
+    _startTransition(
+      fromIndex: fromIndex,
+      toIndex: toIndex,
+      fromLocal: local,
+      toStartSeconds: 0,
+      manual: false,
+    );
   }
 
   /// 过渡是否已结束（供 tick 收尾清理）
   @visibleForTesting
-  bool get transitionFinished =>
-      _transitionStart != null &&
-      _now - _transitionStart! >= _spec.durationSeconds;
+  bool get transitionFinished => _fromIndex == null;
 }
 
 /// 过渡曲线
