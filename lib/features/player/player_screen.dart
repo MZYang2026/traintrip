@@ -13,6 +13,7 @@ import '../../core/fx/weather_overlay.dart';
 import '../../core/journey/journey.dart';
 import '../../core/journey/segment.dart';
 import '../../main.dart' show prefsController, purchaseController;
+import '../../platform/display/keep_awake.dart';
 import '../settings/settings_screen.dart';
 import '../../ui/a11y.dart';
 import '../../ui/widgets/common.dart';
@@ -64,6 +65,12 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// 退出前是否已写盘（避免 pop 与 dispose 重复保存）
   bool _progressSaved = false;
+
+  /// App 是否在前台（退到后台时自动暂停并释放常亮）
+  bool _inForeground = true;
+
+  /// 当前是否已请求屏幕常亮
+  bool _keepAwakeOn = false;
 
   /// 生命周期监听（省电模式：退到后台时降级渲染）
   ///
@@ -168,15 +175,18 @@ class _PlayerScreenState extends State<PlayerScreen>
       final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
       a11y.refresh(reduceMotion: reduceMotion);
       _preloadCurrentSegment();
+      // 暂停/继续时同步屏幕常亮（首帧后再接线，避免 initState 中途发起桥接调用）
+      _engine.addListener(_onEngineChanged);
+      _syncKeepAwake();
     });
 
-    // 省电模式：App 退到后台时降低画质。
+    // 省电模式：App 退到后台时降低画质，并自动暂停播放。
     // ⚠️ 这里不能碰 A11yScope，故延迟到首帧后再注册。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _lifecycle = AppLifecycleListener(
-        onInactive: () => A11yScope.of(context).setPowerSave(true),
-        onResume: () => A11yScope.of(context).setPowerSave(false),
+        onInactive: _handleAppInactive,
+        onResume: _handleAppResume,
       );
     });
 
@@ -187,6 +197,46 @@ class _PlayerScreenState extends State<PlayerScreen>
   void _onA11yChanged() {
     if (!mounted || _a11y == null) return;
     _a11y!.applyTo(_engine);
+  }
+
+  /// 引擎状态变化（主要是暂停/继续）→ 同步屏幕常亮
+  void _onEngineChanged() => _syncKeepAwake();
+
+  /// 只在「前台且正在播放」时保持屏幕常亮
+  void _syncKeepAwake() {
+    if (!mounted) return;
+    final shouldKeep = _inForeground && !_engine.isPaused && !_exiting;
+    if (shouldKeep == _keepAwakeOn) return;
+    _keepAwakeOn = shouldKeep;
+    KeepAwake.setEnabled(shouldKeep);
+  }
+
+  /// 退到后台 / 被来电等中断：
+  /// 降低画质、释放常亮，并自动暂停，避免回来后时间直接跳过。
+  void _handleAppInactive() {
+    if (!mounted) return;
+    A11yScope.of(context).setPowerSave(true);
+    _inForeground = false;
+    _hideTimer?.cancel();
+    if (!_engine.isPaused) {
+      _engine.setPaused(true);
+    }
+    // 暂停后让控件保持可见，用户回来能直接看到「继续」
+    if (!_controlsVisible) {
+      setState(() => _controlsVisible = true);
+    }
+    _syncKeepAwake();
+  }
+
+  /// 回到前台：恢复渲染质量，但**不自动继续播放**，由用户主动点「继续」
+  void _handleAppResume() {
+    if (!mounted) return;
+    A11yScope.of(context).setPowerSave(false);
+    _inForeground = true;
+    if (!_controlsVisible) {
+      setState(() => _controlsVisible = true);
+    }
+    _syncKeepAwake();
   }
 
   /// 保存当前进度（当前路段 + 段内秒数）
@@ -225,6 +275,10 @@ class _PlayerScreenState extends State<PlayerScreen>
     _hideTimer?.cancel();
     _lifecycle?.dispose();
     _a11y?.removeListener(_onA11yChanged);
+    _engine.removeListener(_onEngineChanged);
+
+    // 退出播放必须恢复系统息屏策略（含系统返回手势等非显式退出路径）
+    KeepAwake.setEnabled(false);
 
     // ⚠️ 必须在此写盘：dispose 是同步的，不能 await
     _saveProgress();

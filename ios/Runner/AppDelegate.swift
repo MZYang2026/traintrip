@@ -29,6 +29,26 @@ import UIKit
       }
     }
 
+    // 屏幕常亮桥接：播放时禁止自动息屏，暂停/退后台/退出时恢复
+    if let controller = window?.rootViewController as? FlutterViewController {
+      let channel = FlutterMethodChannel(
+        name: "kuangdang/wakelock",
+        binaryMessenger: controller.binaryMessenger
+      )
+      channel.setMethodCallHandler { call, result in
+        switch call.method {
+        case "setEnabled":
+          let enabled = (call.arguments as? Bool) ?? false
+          DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = enabled
+          }
+          result(nil)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 }

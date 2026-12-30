@@ -33,53 +33,58 @@ class PlayerControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final a11y = A11yScope.of(context);
 
-    return AnimatedOpacity(
-      opacity: visible ? 1.0 : 0.0,
-      duration: a11y.reduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 280),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 32),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            // ⚠️ 此前误用 media.disableAnimations 充当「减弱透明度」。
-            // 两者是 iOS 上**独立**的设置，用户只开透明度时App 应响应。
-            color: AppTheme.controlBarBackground(
-              reduceTransparency: a11y.reduceTransparency,
+    // ⚠️ 整栏监听引擎：暂停/继续后按钮图标必须从「暂停」切到「继续」。
+    //    此前只有速度指示内部监听了 engine，按钮图标不会随状态刷新。
+    return AnimatedBuilder(
+      animation: engine,
+      builder: (context, _) => AnimatedOpacity(
+        opacity: visible ? 1.0 : 0.0,
+        duration: a11y.reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 280),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              // ⚠️ 此前误用 media.disableAnimations 充当「减弱透明度」。
+              // 两者是 iOS 上**独立**的设置，用户只开透明度时App 应响应。
+              color: AppTheme.controlBarBackground(
+                reduceTransparency: a11y.reduceTransparency,
+              ),
+              borderRadius: BorderRadius.circular(999),
             ),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              RoundButton(
-                icon: engine.isPaused ? Icons.play_arrow : Icons.pause,
-                label: engine.isPaused ? '继续' : '暂停',
-                onTap: () {
-                  engine.togglePause();
-                  onToggleVisibility();
-                },
-              ),
-              RoundButton(
-                icon: Icons.remove,
-                label: '减速',
-                onTap: () {
-                  engine.setSpeed(engine.globalSpeed - 0.5);
-                  onToggleVisibility();
-                },
-              ),
-              _SpeedIndicator(engine: engine),
-              RoundButton(
-                icon: Icons.add,
-                label: '加速',
-                onTap: () {
-                  engine.setSpeed(engine.globalSpeed + 0.5);
-                  onToggleVisibility();
-                },
-              ),
-            ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RoundButton(
+                  icon: engine.isPaused ? Icons.play_arrow : Icons.pause,
+                  label: engine.isPaused ? '继续' : '暂停',
+                  onTap: () {
+                    engine.togglePause();
+                    onToggleVisibility();
+                  },
+                ),
+                RoundButton(
+                  icon: Icons.remove,
+                  label: '减速',
+                  onTap: () {
+                    engine.setSpeed(engine.globalSpeed - 0.5);
+                    onToggleVisibility();
+                  },
+                ),
+                _SpeedIndicator(engine: engine),
+                RoundButton(
+                  icon: Icons.add,
+                  label: '加速',
+                  onTap: () {
+                    engine.setSpeed(engine.globalSpeed + 0.5);
+                    onToggleVisibility();
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
