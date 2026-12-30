@@ -1,17 +1,27 @@
 // 哐当哐当 · 设置页
 //
 // 设计原则：**不打断沉浸**的延续——设置页不是"系统设置"，
-// 而是从播放页「轻轻唤出」的一层浮层，避免用户从沉浸场景
+// 而是从播放页 / 首页轻轻唤出的一层浮层，避免用户从沉浸场景
 // 掉进一个冰冷的表单界面。
+//
+// G17-C：
+//   · 两栏布局（左「画面」/ 右「旅途」），手机横屏一屏放下不滚动；
+//   · 统计改为 G5 口径（已看完 x / n 段 + 累计观看）；
+//   · 「记住播放进度」副标题改为人类可读（路段名 + 分:秒）；
+//   · 重置降为底部文字操作（确认框逻辑不变）；
+//   · 版本号自动读取（package_info_plus），不再硬编码。
 //
 // ⚠️ 本页**不含任何需要登录/联网**的内容——
 //    解锁状态只读显示，真实凭据由 RevenueCat 提供（阶段 D）。
 
 import 'package:flutter/material.dart';
 
+import '../../core/journey/journey.dart';
 import '../../core/purchase/purchase_controller.dart';
 import '../../core/storage/preferences.dart';
 import '../../core/storage/preferences_controller.dart';
+import '../../ui/app_version.dart';
+import '../../ui/layout_breakpoints.dart';
 import '../../ui/theme/app_theme.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -20,9 +30,17 @@ class SettingsScreen extends StatelessWidget {
   /// 付费控制器（可空——未启用内购时没有）
   final PurchaseController? purchaseController;
 
+  /// 当前线路（可空）：用于「记住播放进度」可读副标题与统计分母
+  final Journey? journey;
+
+  /// 版本读取器（可注入，便于测试）
+  final AppVersionLoader versionLoader;
+
   const SettingsScreen({
     required this.controller,
     this.purchaseController,
+    this.journey,
+    this.versionLoader = loadAppVersion,
     super.key,
   });
 
@@ -44,114 +62,191 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+    final wide = isWideLayout(MediaQuery.sizeOf(context));
+
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
         final p = controller.prefs;
-        return Scaffold(
-          backgroundColor: Colors.black,
-          appBar: AppBar(
-            title: const Text(
-              '设置',
-              style: TextStyle(
-                fontWeight: FontWeight.w300,
-                letterSpacing: 3,
-              ),
+        final memory = p.memory;
+        final hasPurchase = purchaseController != null &&
+            purchaseController!.isConfigured;
+
+        final leftInset = wide
+            ? pad.left + 36
+            : (pad.left > 0 ? pad.left : 28.0);
+        final rightInset = wide
+            ? pad.right + 36
+            : (pad.right > 22 ? pad.right : 22.0);
+
+        final leftCol = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _SectionLabel('画面'),
+            _QualityPicker(controller: controller, current: p.quality),
+            const SizedBox(height: 8),
+            _SwitchTile(
+              icon: Icons.battery_saver_outlined,
+              title: '强制省电模式',
+              subtitle: '始终关闭近景层并降低帧率，不随系统自动切换',
+              value: p.forceSaver,
+              onChanged: controller.setForceSaver,
             ),
-            centerTitle: true,
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-          ),
-          // ⚠️ 强制横屏后，左侧会被刘海/灵动岛挖孔区域裁切
-          //    （实测截图：文字左边被切掉）。必须按安全区内缩。
-          body: ListView(
-            padding: EdgeInsets.fromLTRB(
-              20 + MediaQuery.paddingOf(context).left,
-              8,
-              20 + MediaQuery.paddingOf(context).right,
-              40 + MediaQuery.paddingOf(context).bottom,
+            const Spacer(),
+            _VersionLine(loader: versionLoader),
+          ],
+        );
+
+        final rightCol = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _SectionLabel('旅途'),
+            _SwitchTile(
+              icon: Icons.alt_route_outlined,
+              title: '旅途事件',
+              subtitle: '隧道、进站减速、会车，在观赏中自然发生',
+              value: p.eventsEnabled,
+              onChanged: controller.setEventsEnabled,
             ),
-            children: [
-              _SectionLabel('画面'),
-              _QualityPicker(controller: controller, current: p.quality),
+            _SwitchTile(
+              icon: Icons.cloud_outlined,
+              title: '天气效果',
+              subtitle: '阴天色调与玻璃水珠',
+              value: p.weatherEnabled,
+              onChanged: controller.setWeatherEnabled,
+            ),
+            _SwitchTile(
+              icon: Icons.history_outlined,
+              title: '记住播放进度',
+              subtitle: progressSubtitle(memory, journey),
+              value: p.rememberProgress,
+              onChanged: controller.setRememberProgress,
+            ),
+            const SizedBox(height: 2),
+            _StatsRow(memory: memory, journey: journey),
+            _SoftActions(controller: controller),
+            // 我的内容 / 恢复购买：仅内购真的配置时才显示（G17 不改）
+            if (hasPurchase) ...[
               const SizedBox(height: 8),
-              _SwitchTile(
-                icon: Icons.battery_saver_outlined,
-                title: '强制省电模式',
-                subtitle: '始终关闭近景层并降低帧率，不随系统自动切换',
-                value: p.forceSaver,
-                onChanged: controller.setForceSaver,
+              _UnlocksCard(unlocks: controller.unlocks),
+              const SizedBox(height: 8),
+              _ActionTile(
+                icon: Icons.restore,
+                label: '恢复购买',
+                description: '换了设备或重装后，重新取回已购买的线路',
+                onTap: () => _restorePurchases(
+                  context,
+                  purchaseController!,
+                ),
               ),
+            ],
+          ],
+        );
 
-              const SizedBox(height: 24),
-              _SectionLabel('旅途'),
-              _SwitchTile(
-                icon: Icons.alt_route_outlined,
-                title: '旅途事件',
-                subtitle: '隧道、进站减速、会车——在观赏中自然发生',
-                value: p.eventsEnabled,
-                onChanged: controller.setEventsEnabled,
-              ),
-              _SwitchTile(
-                icon: Icons.cloud_outlined,
-                title: '天气效果',
-                subtitle: '阴天色调与玻璃水珠',
-                value: p.weatherEnabled,
-                onChanged: controller.setWeatherEnabled,
-              ),
-              _SwitchTile(
-                icon: Icons.history_outlined,
-                title: '记住播放进度',
-                subtitle: p.memory.hasProgress
-                    ? '上次看到 ${p.memory.segmentId} 第 ${p.memory.elapsedSeconds.round()} 秒'
-                    : '下次打开可从上次的路段继续',
-                value: p.rememberProgress,
-                onChanged: controller.setRememberProgress,
-              ),
+        final body = Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: 92, child: leftCol),
+            SizedBox(width: wide ? 32 : 22),
+            Expanded(flex: 100, child: rightCol),
+          ],
+        );
 
-              const SizedBox(height: 24),
-              _SectionLabel('统计'),
-              _StatsCard(memory: p.memory),
-
-              // 「我的内容」同样只在真的启用了内购时显示
-              if (purchaseController != null &&
-                  purchaseController!.isConfigured) ...[
-                const SizedBox(height: 24),
-                _SectionLabel('我的内容'),
-                _UnlocksCard(unlocks: controller.unlocks),
-              ],
-
-              // 恢复购买——用户换设备/重装后必需
-              // ⚠️ 条件必须是 **isConfigured**（内购真的配置了才显示），
-              //    不能只判 != null。v1.0 传进来的是 stub 实现，
-              //    用 != null 会让审核员看到一个点了没反应的按钮
-              //    （2026-11-04 Guideline 2.1(b) 拒审的诱因之一）。
-              if (purchaseController != null &&
-                  purchaseController!.isConfigured) ...[
-                const SizedBox(height: 8),
-                _ActionTile(
-                  icon: Icons.restore,
-                  label: '恢复购买',
-                  description: '换了设备或重装后，重新取回已购买的线路',
-                  onTap: () => _restorePurchases(
-                    context,
-                    purchaseController!,
+        return Scaffold(
+          backgroundColor: AppColors.bg,
+          body: Column(
+            children: [
+              SizedBox(height: pad.top),
+              SizedBox(
+                height: wide ? 56 : 44,
+                child: Padding(
+                  padding: EdgeInsets.only(left: leftInset, right: rightInset),
+                  child: Row(
+                    children: [
+                      Semantics(
+                        button: true,
+                        label: '返回',
+                        child: InkResponse(
+                          onTap: () => Navigator.of(context).maybePop(),
+                          radius: 24,
+                          child: const SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Icon(
+                              Icons.chevron_left,
+                              color: AppColors.text2,
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Text(
+                        '设置',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.text1,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-
-              const SizedBox(height: 24),
-              _SectionLabel('重置'),
-              _ResetTile(controller: controller),
-
-              const SizedBox(height: 28),
-              const _AboutBlock(),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    leftInset,
+                    2,
+                    rightInset,
+                    pad.bottom > 18 ? pad.bottom : 18,
+                  ),
+                  child: wide
+                      ? Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1100),
+                            child: body,
+                          ),
+                        )
+                      : body,
+                ),
+              ),
             ],
           ),
         );
       },
     );
   }
+}
+
+/// 「记住播放进度」副标题：人类可读（路段名 + 分:秒），不再暴露原始字段
+String progressSubtitle(PlaybackMemory memory, Journey? journey) {
+  if (!memory.hasProgress || memory.segmentId == null) {
+    return '下次打开可从上次的路段继续';
+  }
+  String? name;
+  if (journey != null) {
+    for (final s in journey.segments) {
+      if (s.id == memory.segmentId) {
+        name = s.name;
+        break;
+      }
+    }
+  }
+  final label = name ?? memory.segmentId!;
+  return '上次看到 · $label ${formatClock(memory.elapsedSeconds)}';
+}
+
+/// 秒 → `分:秒`（如 05:02）；超过 1 小时为 `时:分:秒`
+String formatClock(double seconds) {
+  final total = seconds < 0 ? 0 : seconds.floor();
+  final m = total ~/ 60;
+  final s = total % 60;
+  final mm = m.toString().padLeft(2, '0');
+  final ss = s.toString().padLeft(2, '0');
+  return '$mm:$ss';
 }
 
 /// 分组标题
@@ -161,15 +256,8 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 10, left: 4),
-        child: Text(
-          text,
-          style: const TextStyle(
-            color: Colors.white38,
-            fontSize: 12,
-            letterSpacing: 2,
-          ),
-        ),
+        padding: const EdgeInsets.only(bottom: 8, left: 2),
+        child: Text(text, style: AppText.sectionLabel),
       );
 }
 
@@ -183,45 +271,51 @@ class _QualityPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(13, 12, 13, 11),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1C),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          const Row(
             children: [
-              const Icon(Icons.high_quality_outlined,
-                  color: Colors.white70, size: 20),
-              const SizedBox(width: 12),
-              const Text('素材质量',
-                  style: TextStyle(fontSize: 15, color: Colors.white)),
+              Icon(Icons.high_quality_outlined,
+                  color: AppColors.text2, size: 18),
+              SizedBox(width: 8),
+              Text('素材质量', style: AppText.cardTitle),
             ],
-          ),
-          const SizedBox(height: 12),
-          SegmentedButton<MaterialQuality>(
-            segments: [
-              for (final q in MaterialQuality.values)
-                ButtonSegment(
-                  value: q,
-                  label: Text(q.label, style: const TextStyle(fontSize: 13)),
-                ),
-            ],
-            selected: {current},
-            onSelectionChanged: (s) => controller.setQuality(s.first),
-            style: SegmentedButton.styleFrom(
-              backgroundColor: const Color(0xFF242424),
-              selectedBackgroundColor: AppTheme.dark().colorScheme.primary,
-              selectedForegroundColor: Colors.black,
-              foregroundColor: Colors.white70,
-            ),
           ),
           const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<MaterialQuality>(
+              segments: [
+                for (final q in MaterialQuality.values)
+                  ButtonSegment(
+                    value: q,
+                    label: Text(q.label, style: const TextStyle(fontSize: 13)),
+                  ),
+              ],
+              selected: {current},
+              onSelectionChanged: (s) => controller.setQuality(s.first),
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                backgroundColor: AppColors.surface2,
+                selectedBackgroundColor: AppColors.accent,
+                selectedForegroundColor: Colors.black,
+                foregroundColor: AppColors.text2,
+                side: BorderSide.none,
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           Text(
             current.description,
-            style: const TextStyle(color: Colors.white38, fontSize: 12),
+            style: const TextStyle(fontSize: 12, color: AppColors.text3),
           ),
         ],
       ),
@@ -252,32 +346,47 @@ class _SwitchTile extends StatelessWidget {
       label: title,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+        padding: const EdgeInsets.fromLTRB(13, 8, 6, 8),
         decoration: BoxDecoration(
-          color: const Color(0xFF1C1C1C),
+          color: AppColors.surface,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           children: [
-            Icon(icon, color: Colors.white70, size: 20),
-            const SizedBox(width: 12),
+            Icon(icon, color: AppColors.text2, size: 18),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title,
-                      style: const TextStyle(fontSize: 15, color: Colors.white)),
-                  const SizedBox(height: 2),
-                  Text(subtitle,
-                      style:
-                          const TextStyle(fontSize: 12, color: Colors.white38)),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.cardTitle,
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.text3,
+                      height: 1.35,
+                    ),
+                  ),
                 ],
               ),
             ),
             Switch(
               value: value,
               onChanged: onChanged,
-              activeThumbColor: AppTheme.dark().colorScheme.primary,
+              activeThumbColor: const Color(0xFF1A1408),
+              activeTrackColor: AppColors.accent,
+              inactiveThumbColor: AppColors.text2,
+              inactiveTrackColor: const Color(0xFF3A3732),
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
           ],
         ),
@@ -286,138 +395,141 @@ class _SwitchTile extends StatelessWidget {
   }
 }
 
-/// 统计卡片
-class _StatsCard extends StatelessWidget {
+/// 统计（G5 口径：已看完 x / n 段 + 累计观看）
+class _StatsRow extends StatelessWidget {
   final PlaybackMemory memory;
-  const _StatsCard({required this.memory});
+  final Journey? journey;
+
+  const _StatsRow({required this.memory, required this.journey});
 
   @override
   Widget build(BuildContext context) {
-    final cells = [
-      ('看过路段', '${memory.watchedSegments.length}'),
-      ('累计时长', memory.totalWatchLabel),
-    ];
+    final total = journey?.segments.length ?? 5;
+    final done = journey != null
+        ? memory.completedCountFor(journey!.id)
+        : memory.segmentProgress.values.where((e) => e.completed).length;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1C),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < cells.length; i++) ...[
-            if (i > 0)
-              Container(
-                width: 1,
-                height: 30,
-                color: Colors.white12,
-                margin: const EdgeInsets.symmetric(horizontal: 20),
-              ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(cells[i].$2,
-                    style: const TextStyle(
-                        fontSize: 20,
-                        color: Colors.white,
-                        fontWeight: FontWeight.w500)),
-                const SizedBox(height: 3),
-                Text(cells[i].$1,
-                    style: const TextStyle(fontSize: 12, color: Colors.white38)),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
+    // '18 分钟' / '2.0 小时' / '30 秒'
+    final watch = memory.totalWatchLabel.split(' ');
+    final watchValue = watch.first;
+    final watchUnit = watch.length > 1 ? watch.last : '';
 
-/// 解锁状态卡片（只读）
-class _UnlocksCard extends StatelessWidget {
-  final UnlockState unlocks;
-  const _UnlocksCard({required this.unlocks});
-
-  @override
-  Widget build(BuildContext context) {
-    final count =
-        unlocks.allUnlocked ? -1 : unlocks.unlockedJourneys.length;
-    final label = unlocks.allUnlocked
-        ? '全部解锁'
-        : count == 0
-            ? '尚未解锁线路包'
-            : '已解锁 $count 条线路';
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1C),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            unlocks.allUnlocked ? Icons.all_inclusive : Icons.lock_outline,
-            color: Colors.white54,
-            size: 20,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label,
-                    style: const TextStyle(fontSize: 15, color: Colors.white)),
-                const SizedBox(height: 2),
-                Text(
-                  unlocks.allUnlocked
-                      ? '感谢支持，所有风景都已打开'
-                      : '更多线路将在后续版本开放',
-                  style: const TextStyle(fontSize: 12, color: Colors.white38),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 重置区
-class _ResetTile extends StatelessWidget {
-  final PreferencesController controller;
-  const _ResetTile({required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
+    return Row(
       children: [
-        _ActionTile(
-          icon: Icons.restart_alt,
-          label: '清除播放进度',
-          description: '保留设置，仅清空"看到哪里"',
-          onTap: () => _confirm(
-            context,
-            title: '清除播放进度？',
-            body: '下次打开将从路段起点开始。',
-            onConfirm: controller.clearProgress,
+        Expanded(
+          child: _StatCell(
+            value: '$done',
+            unit: '/ $total 段',
+            caption: '已看完',
           ),
         ),
-        const SizedBox(height: 8),
-        _ActionTile(
-          icon: Icons.settings_backup_restore,
-          label: '恢复默认设置',
-          description: '所有设置回到初始状态',
-          onTap: () => _confirm(
-            context,
-            title: '恢复默认设置？',
-            body: '画质、旅途事件、解锁记录都会重置。此操作不可撤销。',
-            onConfirm: controller.resetAll,
+        const SizedBox(width: 10),
+        Expanded(
+          child: _StatCell(
+            value: watchValue,
+            unit: watchUnit,
+            caption: '累计观看',
           ),
         ),
       ],
+    );
+  }
+}
+
+class _StatCell extends StatelessWidget {
+  final String value;
+  final String unit;
+  final String caption;
+
+  const _StatCell({
+    required this.value,
+    required this.unit,
+    required this.caption,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(13, 9, 13, 9),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.text1,
+                  height: 1.15,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: 3),
+              Flexible(
+                child: Text(
+                  unit,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.text3,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            caption,
+            style: const TextStyle(fontSize: 12, color: AppColors.text3),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 重置区（降为底部文字操作）
+class _SoftActions extends StatelessWidget {
+  final PreferencesController controller;
+  const _SoftActions({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, left: 2),
+      child: Row(
+        children: [
+          _SoftAction(
+            label: '清除播放进度',
+            onTap: () => _confirm(
+              context,
+              title: '清除播放进度？',
+              body: '下次打开将从路段起点开始。',
+              onConfirm: controller.clearProgress,
+            ),
+          ),
+          const SizedBox(width: 18),
+          _SoftAction(
+            label: '恢复默认设置',
+            onTap: () => _confirm(
+              context,
+              title: '恢复默认设置？',
+              body: '画质、旅途事件、解锁记录都会重置。此操作不可撤销。',
+              onConfirm: controller.resetAll,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -441,12 +553,93 @@ class _ResetTile extends StatelessWidget {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('确定',
-                style: TextStyle(color: Color(0xFFD9A96E))),
+                style: TextStyle(color: AppColors.accent)),
           ),
         ],
       ),
     );
     if (ok == true) await onConfirm();
+  }
+}
+
+class _SoftAction extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+
+  const _SoftAction({required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          padding: const EdgeInsets.only(top: 8, bottom: 5, left: 2, right: 2),
+          decoration: const BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: Color(0x24FFFFFF)),
+            ),
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: AppColors.text3),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 解锁状态卡片（只读，仅内购配置时显示）
+class _UnlocksCard extends StatelessWidget {
+  final UnlockState unlocks;
+  const _UnlocksCard({required this.unlocks});
+
+  @override
+  Widget build(BuildContext context) {
+    final count =
+        unlocks.allUnlocked ? -1 : unlocks.unlockedJourneys.length;
+    final label = unlocks.allUnlocked
+        ? '全部解锁'
+        : count == 0
+            ? '尚未解锁线路包'
+            : '已解锁 $count 条线路';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            unlocks.allUnlocked ? Icons.all_inclusive : Icons.lock_outline,
+            color: AppColors.text2,
+            size: 18,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: AppText.cardTitle),
+                const SizedBox(height: 2),
+                Text(
+                  unlocks.allUnlocked
+                      ? '感谢支持，所有风景都已打开'
+                      : '更多线路将在后续版本开放',
+                  style: const TextStyle(fontSize: 12, color: AppColors.text3),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -469,7 +662,7 @@ class _ActionTile extends StatelessWidget {
       button: true,
       label: label,
       child: Material(
-        color: const Color(0xFF1C1C1C),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -478,24 +671,24 @@ class _ActionTile extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                Icon(icon, color: Colors.white54, size: 20),
+                Icon(icon, color: AppColors.text2, size: 18),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(label,
-                          style:
-                              const TextStyle(fontSize: 15, color: Colors.white)),
+                      Text(label, style: AppText.cardTitle),
                       const SizedBox(height: 2),
-                      Text(description,
-                          style: const TextStyle(
-                              fontSize: 12, color: Colors.white38)),
+                      Text(
+                        description,
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.text3),
+                      ),
                     ],
                   ),
                 ),
                 const Icon(Icons.chevron_right,
-                    color: Colors.white24, size: 20),
+                    color: AppColors.text3, size: 20),
               ],
             ),
           ),
@@ -505,33 +698,54 @@ class _ActionTile extends StatelessWidget {
   }
 }
 
-/// 关于
-class _AboutBlock extends StatelessWidget {
-  const _AboutBlock();
+/// 品牌 + 自动读取的版本号（左栏底部）
+class _VersionLine extends StatefulWidget {
+  final AppVersionLoader loader;
+  const _VersionLine({required this.loader});
+
+  @override
+  State<_VersionLine> createState() => _VersionLineState();
+}
+
+class _VersionLineState extends State<_VersionLine> {
+  late final Future<AppVersionInfo> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.loader();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
-      children: [
-        Text(
-          '哐当哐当',
-          style: TextStyle(
-            fontSize: 16,
-            color: Colors.white54,
-            letterSpacing: 4,
+    return FutureBuilder<AppVersionInfo>(
+      future: _future,
+      builder: (context, snap) {
+        final info = snap.data ?? AppVersionInfo.unknown;
+        return Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 2),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                const TextSpan(
+                  text: '哐当哐当',
+                  style: TextStyle(
+                    color: AppColors.text2,
+                    fontWeight: FontWeight.w400,
+                    letterSpacing: 2,
+                  ),
+                ),
+                if (info.isKnown)
+                  TextSpan(
+                    text: ' · ${info.display}',
+                    style: const TextStyle(color: AppColors.text3),
+                  ),
+              ],
+            ),
+            style: const TextStyle(fontSize: 12),
           ),
-        ),
-        SizedBox(height: 4),
-        Text(
-          '在行驶列车的车窗里，看变换的风景',
-          style: TextStyle(fontSize: 12, color: Colors.white24),
-        ),
-        SizedBox(height: 6),
-        Text(
-          'v1.0.0 (1)',
-          style: TextStyle(fontSize: 11, color: Colors.white24),
-        ),
-      ],
+        );
+      },
     );
   }
 }

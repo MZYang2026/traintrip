@@ -143,10 +143,7 @@ class _TrainViewAppState extends State<TrainViewApp>
         // 偏好未就绪时显示短暂占位，避免用默认值渲染后再跳变
         home: _prefsReady
             ? (_openSettings
-                ? SettingsScreen(
-                    controller: prefsController,
-                    purchaseController: purchaseController,
-                  )
+                ? const _SettingsGate()
                 : _autoPlay
                     ? const _AutoPlayGate()
                     : JourneyListScreen(
@@ -167,6 +164,44 @@ class _BootSplash extends StatelessWidget {
         backgroundColor: Colors.black,
         body: SizedBox.shrink(),
       );
+}
+
+/// 直达设置页（仅调试）：先加载线路，便于验证可读副标题与统计口径
+class _SettingsGate extends StatefulWidget {
+  const _SettingsGate();
+
+  @override
+  State<_SettingsGate> createState() => _SettingsGateState();
+}
+
+class _SettingsGateState extends State<_SettingsGate> {
+  late final Future<Journey> _journey;
+
+  @override
+  void initState() {
+    super.initState();
+    _journey = Journey.load('chengdu-lhasa.json');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Journey>(
+      future: _journey,
+      builder: (context, snap) {
+        if (!snap.hasData) {
+          return const Scaffold(
+            backgroundColor: Colors.black,
+            body: SizedBox.shrink(),
+          );
+        }
+        return SettingsScreen(
+          controller: prefsController,
+          purchaseController: purchaseController,
+          journey: snap.data,
+        );
+      },
+    );
+  }
 }
 
 /// 直达播放页（仅调试）

@@ -1,13 +1,26 @@
-// 哐当哐当 · 线路列表
+// 哐当哐当 · 线路列表（首页）
+//
+// G17-B：按 G16 方案改为响应式两栏：
+//   · 手机横屏（< 900dp）：左栏 326 固定（线路标题 + 主行动卡）
+//                         + 右栏 5 个紧凑路段行（一屏放下，不滚动）
+//   · iPad / 宽屏（≥ 900dp）：左栏 336（标题 + 大主卡 + 全程进度）
+//                         + 右侧 2 列网格路段卡
+//   · 顶栏：品牌 + 「已看完 x / n 段」+ 设置齿轮（新增首页设置入口）
+//
+// 状态一律来自 G5：PlaybackMemory.statusFor / progressFractionFor /
+// completedCountFor —— 不再从 memory.segmentId 反推每段状态。
 
 import 'package:flutter/material.dart';
 
 import '../../core/journey/journey.dart';
-import '../../core/journey/segment.dart';
 import '../../core/storage/preferences.dart';
 import '../../main.dart' show prefsController, purchaseController;
+import '../../ui/layout_breakpoints.dart';
+import '../../ui/theme/app_theme.dart';
+import '../../ui/widgets/segment_progress_cells.dart';
 import '../paywall/paywall_screen.dart';
 import '../player/player_screen.dart';
+import '../settings/settings_screen.dart';
 import 'continue_card.dart';
 import 'segment_card.dart';
 import 'start_journey_card.dart';
@@ -33,14 +46,11 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
   /// 调试用：购买页只自动打开一次
   bool _debugPaywallShown = false;
 
-  /// 调试用：购买页只自动打开一次
   @override
   void initState() {
     super.initState();
     _load();
   }
-
-
 
   Future<void> _load() async {
     setState(() {
@@ -101,6 +111,21 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
     );
   }
 
+  /// 打开设置页（G17 新增首页入口）
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(
+          controller: prefsController,
+          purchaseController: purchaseController,
+          journey: _journeys.isEmpty ? null : _journeys.first,
+        ),
+      ),
+    );
+    // 设置页可能清除了进度 → 返回后刷新首页
+    if (mounted) setState(() {});
+  }
+
   Future<void> _openPlayer(
     Journey journey, {
     String? startSegmentId,
@@ -121,104 +146,57 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pad = MediaQuery.paddingOf(context);
+
     return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        title: const Text(
-          '哐当哐当',
-          style: TextStyle(letterSpacing: 4, fontWeight: FontWeight.w300),
-        ),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
+      backgroundColor: AppColors.bg,
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? Padding(
+              padding: EdgeInsets.fromLTRB(
+                pad.left + 16,
+                pad.top,
+                pad.right + 16,
+                pad.bottom,
+              ),
+              child: const Center(child: CircularProgressIndicator()),
+            )
           : _error != null
-              ? _ErrorView(message: _error!, onRetry: _load)
-              // 监听 prefsController——从播放页返回时进度已更新，需重绘
+              ? Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    pad.left + 16,
+                    pad.top,
+                    pad.right + 16,
+                    pad.bottom,
+                  ),
+                  child: _ErrorView(message: _error!, onRetry: _load),
+                )
+              // 监听 prefsController——从播放页/设置页返回时进度已更新，需重绘
               : AnimatedBuilder(
                   animation: prefsController,
                   builder: (context, _) {
                     final memory = prefsController.prefs.memory;
-                    final resumeJourney = _resumeJourney(memory);
-
-                    // ⚠️ 强制横屏 + 刘海屏：左侧会被挖孔区域裁切
-                    //    （实测截图："已观看 42%"的"已"字被切）。
-                    //    与设置页同样的处理。
-                    final pad = MediaQuery.paddingOf(context);
-
-                    // 线路内展开为路段列表——现在有 5 个路段，
-                    // 用户应能直接挑想看的那一段。
                     final journey = _journeys.isEmpty ? null : _journeys.first;
-                    final segments = journey?.segments ?? const [];
+                    if (journey == null) {
+                      return _ErrorView(message: '未加载到线路', onRetry: _load);
+                    }
+                    final wide = isWideLayout(MediaQuery.sizeOf(context));
+                    final completed = memory.completedCountFor(journey.id);
 
-                    // 未解锁判定：免费线路永远可看
-                    final locked = journey != null &&
-                        !journey.isFree &&
-                        !prefsController.unlocks.isUnlocked(journey.id);
-
-                    return ListView(
-                      padding: EdgeInsets.fromLTRB(
-                        16 + pad.left,
-                        8,
-                        16 + pad.right,
-                        16 + pad.bottom,
-                      ),
+                    return Column(
                       children: [
-                        if (journey != null) _JourneyHeader(journey: journey),
-
-                        // 「继续观看」优先；
-                        // 没有可继续的进度（首次进入或已全部看完）时，
-                        // 显示明确的「开始旅途」入口，避免用户不知道从哪里开始。
-                        if (resumeJourney != null)
-                          ContinueCard(
-                            journey: resumeJourney,
-                            memory: memory,
-                            onTap: () => _openPlayer(
-                              resumeJourney,
-                              startSegmentId: memory.segmentId,
-                              startSeconds: memory.elapsedSeconds,
-                            ),
-                          )
-                        else if (journey != null)
-                          StartJourneyCard(
-                            journey: journey,
-                            onTap: () {
-                              if (locked) {
-                                _openPaywall(journey);
-                                return;
-                              }
-                              _openPlayer(journey);
-                            },
-                          ),
-
-                        // 路段列表
-                        //
-                        // ⚠️ 只在 journey 非空时渲染——否则下面用到的
-                        //    journey 仍是可空类型，Dart 不允许传进
-                        //    要求非空参数的函数。
-                        if (journey != null)
-                          for (var i = 0; i < segments.length; i++)
-                            SegmentCard(
-                              segment: segments[i],
-                              index: i + 1,
-                              progress: _segmentProgress(memory, segments[i]),
-                              watched: memory.watchedSegments
-                                  .contains(segments[i].id),
-                              locked: locked,
-                              onTap: () {
-                                // 未解锁 → 先去购买页，不进播放
-                                if (locked) {
-                                  _openPaywall(journey);
-                                  return;
-                                }
-                                _openPlayer(
-                                  journey,
-                                  startSegmentId: segments[i].id,
-                                );
-                              },
-                            ),
+                        SizedBox(height: pad.top),
+                        _TopBar(
+                          wide: wide,
+                          completed: completed,
+                          total: journey.segments.length,
+                          pad: pad,
+                          onSettings: _openSettings,
+                        ),
+                        Expanded(
+                          child: wide
+                              ? _buildWide(journey, memory, pad)
+                              : _buildPhone(journey, memory, pad),
+                        ),
                       ],
                     );
                   },
@@ -226,47 +204,464 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
     );
   }
 
-  /// 某段的观看进度
-  ///
-  /// ⚠️ 只有"上次停留的那段"有精确进度（记忆里存了段内秒数）；
-  ///    其余段只能标"看过"——没有段内进度的概念。
-  double _segmentProgress(PlaybackMemory memory, Segment segment) {
-    if (memory.segmentId != segment.id) return 0;
-    if (!memory.hasProgress) return 0;
-    return memory.progressFraction;
+  // ---------------------------------------------------------------- 手机
+
+  Widget _buildPhone(Journey journey, PlaybackMemory memory, EdgeInsets pad) {
+    final resumeJourney = _resumeJourney(memory);
+    final segments = journey.segments;
+    final locked = _isLocked(journey);
+
+    final leftInset = pad.left > 0 ? pad.left : 18.0;
+    final rightInset = pad.right > 22 ? pad.right : 22.0;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        leftInset,
+        4,
+        rightInset,
+        pad.bottom > 18 ? pad.bottom : 18,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 左栏：线路标题 + 主行动卡
+          SizedBox(
+            width: 326,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _JourneyHead(journey: journey, wide: false),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: resumeJourney != null
+                      ? ContinueCard(
+                          journey: resumeJourney,
+                          memory: memory,
+                          onTap: () => _openPlayer(
+                            resumeJourney,
+                            startSegmentId: memory.segmentId,
+                            startSeconds: memory.elapsedSeconds,
+                          ),
+                        )
+                      : StartJourneyCard(
+                          journey: journey,
+                          memory: memory,
+                          onTap: () => _openFromStart(journey, locked),
+                        ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 18),
+          // 右栏：5 个紧凑路段行（一屏放下）
+          Expanded(
+            child: Column(
+              children: [
+                for (var i = 0; i < segments.length; i++)
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        bottom: i == segments.length - 1 ? 0 : 7,
+                      ),
+                      child: _segmentCard(
+                        journey,
+                        memory,
+                        i,
+                        locked: locked,
+                        wide: false,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- 宽屏
+
+  Widget _buildWide(Journey journey, PlaybackMemory memory, EdgeInsets pad) {
+    final resumeJourney = _resumeJourney(memory);
+    final segments = journey.segments;
+    final locked = _isLocked(journey);
+
+    const rowGap = 16.0;
+    const colGap = 16.0;
+    final rows = (segments.length / 2).ceil();
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        pad.left + 36,
+        20,
+        pad.right + 36,
+        30,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 左栏：标题 + 大主卡 + 全程进度
+          SizedBox(
+            width: 336,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _JourneyHead(journey: journey, wide: true),
+                const SizedBox(height: 18),
+                Expanded(
+                  child: resumeJourney != null
+                      ? ContinueCard(
+                          journey: resumeJourney,
+                          memory: memory,
+                          onTap: () => _openPlayer(
+                            resumeJourney,
+                            startSegmentId: memory.segmentId,
+                            startSeconds: memory.elapsedSeconds,
+                          ),
+                        )
+                      : StartJourneyCard(
+                          journey: journey,
+                          memory: memory,
+                          onTap: () => _openFromStart(journey, locked),
+                        ),
+                ),
+                const SizedBox(height: 18),
+                _RouteProgressCard(journey: journey, memory: memory),
+              ],
+            ),
+          ),
+          const SizedBox(width: 28),
+          // 右侧：路段标题 + 2 列网格
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    const Text(
+                      '路段',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.text1,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${segments.length} 个路段 · 共 ${journey.estimatedMinutes} 分钟',
+                      style: AppText.meta,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Expanded(
+                  child: Column(
+                    children: [
+                      for (var r = 0; r < rows; r++)
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              bottom: r == rows - 1 ? 0 : rowGap,
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: _segmentCard(
+                                    journey,
+                                    memory,
+                                    r * 2,
+                                    locked: locked,
+                                    wide: true,
+                                  ),
+                                ),
+                                SizedBox(width: colGap),
+                                Expanded(
+                                  child: (r * 2 + 1) < segments.length
+                                      ? _segmentCard(
+                                          journey,
+                                          memory,
+                                          r * 2 + 1,
+                                          locked: locked,
+                                          wide: true,
+                                        )
+                                      // 第 5 张左对齐单独占一格（G16 决策 6）
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- 共用
+
+  bool _isLocked(Journey journey) =>
+      !journey.isFree && !prefsController.unlocks.isUnlocked(journey.id);
+
+  void _openFromStart(Journey journey, bool locked) {
+    if (locked) {
+      _openPaywall(journey);
+      return;
+    }
+    _openPlayer(journey);
+  }
+
+  /// 单张路段卡（状态 / 进度一律取 G5 API）
+  Widget _segmentCard(
+    Journey journey,
+    PlaybackMemory memory,
+    int index, {
+    required bool locked,
+    required bool wide,
+  }) {
+    final seg = journey.segments[index];
+    final status = memory.statusFor(journey.id, seg.id);
+    final progress = memory.progressFractionFor(
+      journey.id,
+      seg.id,
+      seg.durationSeconds,
+    );
+    // 「当前停留路段」：上次记忆在该段且未看完
+    final current = !locked &&
+        memory.segmentId == seg.id &&
+        status != SegmentWatchStatus.unseen &&
+        status != SegmentWatchStatus.completed;
+
+    void onTap() {
+      if (locked) {
+        _openPaywall(journey);
+        return;
+      }
+      _openPlayer(journey, startSegmentId: seg.id);
+    }
+
+    if (wide) {
+      return SegmentCard.wide(
+        segment: seg,
+        index: index + 1,
+        status: status,
+        progress: progress,
+        current: current,
+        locked: locked,
+        onTap: onTap,
+      );
+    }
+    return SegmentCard(
+      segment: seg,
+      index: index + 1,
+      status: status,
+      progress: progress,
+      current: current,
+      locked: locked,
+      onTap: onTap,
+    );
   }
 }
 
-/// 线路头部
-class _JourneyHeader extends StatelessWidget {
-  final Journey journey;
+/// 顶栏：品牌 + 已完成计数 + 设置入口
+class _TopBar extends StatelessWidget {
+  final bool wide;
+  final int completed;
+  final int total;
+  final EdgeInsets pad;
+  final VoidCallback onSettings;
 
-  const _JourneyHeader({required this.journey});
+  const _TopBar({
+    required this.wide,
+    required this.completed,
+    required this.total,
+    required this.pad,
+    required this.onSettings,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
+    final left = wide ? pad.left + 36 : (pad.left > 0 ? pad.left : 18.0);
+    final right = wide ? pad.right + 36 : (pad.right > 24 ? pad.right : 24.0);
+
+    return SizedBox(
+      height: wide ? 56 : 44,
+      child: Padding(
+        padding: EdgeInsets.only(left: left, right: right),
+        child: Row(
+          children: [
+            Text(
+              '哐当哐当',
+              style: TextStyle(
+                fontSize: wide ? 16 : 14,
+                fontWeight: FontWeight.w300,
+                letterSpacing: wide ? 5 : 4,
+                color: wide ? AppColors.text3 : AppColors.text2,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '已看完 $completed / $total 段',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.text3,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+            SizedBox(width: wide ? 16 : 14),
+            Semantics(
+              button: true,
+              label: '设置',
+              child: InkResponse(
+                onTap: onSettings,
+                radius: 24,
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.line),
+                      ),
+                      child: const Icon(
+                        Icons.settings_outlined,
+                        size: 16,
+                        color: AppColors.text2,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 线路标题区
+class _JourneyHead extends StatelessWidget {
+  final Journey journey;
+  final bool wide;
+
+  const _JourneyHead({required this.journey, required this.wide});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          journey.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: wide ? AppText.routeTitleWide : AppText.routeTitle,
+        ),
+        SizedBox(height: wide ? 6 : 3),
+        Text(
+          journey.subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: wide ? AppText.routeSub.copyWith(fontSize: 14) : AppText.routeSub,
+        ),
+        SizedBox(height: wide ? 4 : 3),
+        Text(
+          '${journey.segments.length} 个路段 · 约 ${journey.estimatedMinutes} 分钟',
+          style: wide ? AppText.meta.copyWith(fontSize: 13) : AppText.meta,
+        ),
+      ],
+    );
+  }
+}
+
+/// 全程进度卡（仅宽屏左栏底部）
+class _RouteProgressCard extends StatelessWidget {
+  final Journey journey;
+  final PlaybackMemory memory;
+
+  const _RouteProgressCard({required this.journey, required this.memory});
+
+  @override
+  Widget build(BuildContext context) {
+    final segments = journey.segments;
+    final done = memory.completedCountFor(journey.id);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            journey.name,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w500,
-              color: Colors.white,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              const Text(
+                '全程进度',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppColors.text3,
+                  letterSpacing: 1,
+                ),
+              ),
+              const Spacer(),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '$done',
+                      style: const TextStyle(
+                        color: AppColors.accent,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    TextSpan(text: ' / ${segments.length} 段已看完'),
+                  ],
+                ),
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.text2,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            journey.subtitle,
-            style: const TextStyle(fontSize: 13, color: Colors.white54),
-          ),
+          const SizedBox(height: 10),
+          SegmentProgressCells(journey: journey, memory: memory, height: 4),
           const SizedBox(height: 8),
-          Text(
-            '${journey.segments.length} 个路段 · ${journey.estimatedMinutes} 分钟',
-            style: const TextStyle(fontSize: 11, color: Colors.white38),
+          Row(
+            children: [
+              for (var i = 0; i < segments.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    segments[i].name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.text3,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
@@ -286,14 +681,14 @@ class _ErrorView extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.error_outline, color: Colors.white24, size: 40),
+          const Icon(Icons.error_outline, color: AppColors.text3, size: 40),
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
             child: Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white54, fontSize: 13),
+              style: const TextStyle(color: AppColors.text2, fontSize: 13),
             ),
           ),
           const SizedBox(height: 20),

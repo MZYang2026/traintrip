@@ -655,6 +655,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         builder: (_) => SettingsScreen(
           controller: prefsController,
           purchaseController: purchaseController,
+          journey: widget.journey,
         ),
       ),
     );
