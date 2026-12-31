@@ -87,9 +87,13 @@ class LayerSpec {
     }
 
     // 文件命名规范：{线路}-{路段}-{层字母}_{序号}.jpg
+    // ⚠️ 清单里写的是完整 asset 路径（assets/lines/...），
+    //    规范只约束文件名本身——对 basename 校验，
+    //    否则 `^` 撞上路径前缀永远不匹配（成都线同样会误报）。
     for (final f in files) {
+      final base = f.split('/').last.toLowerCase();
       if (!RegExp(r'^[a-z]+-[a-z0-9]+-[a-d]_\d+\.(jpg|jpeg|heic|heif|png)$')
-          .hasMatch(f.toLowerCase())) {
+          .hasMatch(base)) {
         issues.add('${role.label}：文件名不符规范 → $f');
         break; // 只报首个，避免刷屏
       }

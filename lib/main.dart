@@ -63,6 +63,30 @@ final PurchaseController purchaseController = PurchaseController(
   prefs: prefsController,
 );
 
+/// 包内已知线路清单（须与首页 `_demoJourneys` 保持一致）
+const _knownJourneyFiles = ['chengdu-lhasa.json', 'xiamen-shenzhen.json'];
+
+/// 按播放记忆加载默认线路
+///
+/// 多线路后，启动/调试入口不再硬编码某一条，
+/// 而是优先加载 `memory.journeyId` 对应的线路；
+/// 记忆失效（线路下架）时回退第一条。
+Future<Journey> loadDefaultJourney() async {
+  final memoryId = prefsController.prefs.memory.journeyId;
+  Journey? first;
+  for (final f in _knownJourneyFiles) {
+    try {
+      final j = await Journey.load(f);
+      first ??= j;
+      if (j.id == memoryId) return j;
+    } catch (e) {
+      debugPrint('⚠️ 线路加载失败 $f：$e');
+    }
+  }
+  if (first != null) return first;
+  throw StateError('未找到任何可用线路');
+}
+
 
 
 Future<void> main() async {
@@ -182,7 +206,7 @@ class _SettingsGateState extends State<_SettingsGate> {
   @override
   void initState() {
     super.initState();
-    _journey = Journey.load('chengdu-lhasa.json');
+    _journey = loadDefaultJourney();
   }
 
   @override
@@ -220,7 +244,7 @@ class _AutoPlayGateState extends State<_AutoPlayGate> {
   @override
   void initState() {
     super.initState();
-    _journey = Journey.load('chengdu-lhasa.json');
+    _journey = loadDefaultJourney();
   }
 
   @override

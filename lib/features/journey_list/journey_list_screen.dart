@@ -40,8 +40,14 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
   bool _loading = true;
   String? _error;
 
+  /// 当前展示的线路 id（null = 未选择，回退到第一条）
+  ///
+  /// 持久化复用播放记忆的 `memory.journeyId`：
+  /// 初始选中上次播放的线路；切换浏览不落盘，开始播放后自然写入。
+  String? _selectedId;
+
   /// 演示线路清单
-  static const _demoJourneys = ['chengdu-lhasa.json'];
+  static const _demoJourneys = ['chengdu-lhasa.json', 'xiamen-shenzhen.json'];
 
   /// 调试用：购买页只自动打开一次
   bool _debugPaywallShown = false;
@@ -65,18 +71,25 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
         _loading = false;
         if (list.isEmpty) {
           _error = '未加载到线路';
-        } else if (widget.openPaywallOnStart && !_debugPaywallShown) {
-          // ⚠️ 仅调试：数据就绪后再打开购买页
-          _debugPaywallShown = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _openPaywall(list.first);
-          });
         } else {
-          // 校验问题在控制台提示，不阻断浏览
-          for (final j in list) {
-            final issues = j.validate();
-            if (issues.isNotEmpty) {
-              debugPrint('⚠️ 线路 ${j.id} 校验：$issues');
+          // 默认选中上次播放的线路；记忆失效（线路下架）时回退第一条
+          final memoryId = prefsController.prefs.memory.journeyId;
+          _selectedId = list.any((j) => j.id == memoryId)
+              ? memoryId
+              : list.first.id;
+          if (widget.openPaywallOnStart && !_debugPaywallShown) {
+            // ⚠️ 仅调试：数据就绪后再打开购买页
+            _debugPaywallShown = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _openPaywall(list.first);
+            });
+          } else {
+            // 校验问题在控制台提示，不阻断浏览
+            for (final j in list) {
+              final issues = j.validate();
+              if (issues.isNotEmpty) {
+                debugPrint('⚠️ 线路 ${j.id} 校验：$issues');
+              }
             }
           }
         }
@@ -88,6 +101,21 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
         _error = '加载失败：$e';
       });
     }
+  }
+
+  /// 当前展示的线路（未加载或找不到时回退第一条）
+  Journey? get _displayed {
+    if (_journeys.isEmpty) return null;
+    for (final j in _journeys) {
+      if (j.id == _selectedId) return j;
+    }
+    return _journeys.first;
+  }
+
+  /// 切换展示的线路
+  void _selectJourney(String id) {
+    if (_selectedId == id) return;
+    setState(() => _selectedId = id);
   }
 
   /// 找到记忆对应的线路（线路可能已下架）
@@ -118,7 +146,7 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
         builder: (_) => SettingsScreen(
           controller: prefsController,
           purchaseController: purchaseController,
-          journey: _journeys.isEmpty ? null : _journeys.first,
+          journey: _displayed,
         ),
       ),
     );
@@ -175,7 +203,7 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
                   animation: prefsController,
                   builder: (context, _) {
                     final memory = prefsController.prefs.memory;
-                    final journey = _journeys.isEmpty ? null : _journeys.first;
+                    final journey = _displayed;
                     if (journey == null) {
                       return _ErrorView(message: '未加载到线路', onRetry: _load);
                     }
@@ -192,6 +220,16 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
                           pad: pad,
                           onSettings: _openSettings,
                         ),
+                        if (_journeys.length > 1) ...[
+                          const SizedBox(height: 6),
+                          _JourneySwitcher(
+                            journeys: _journeys,
+                            selectedId: journey.id,
+                            pad: pad,
+                            wide: wide,
+                            onSelect: _selectJourney,
+                          ),
+                        ],
                         Expanded(
                           child: wide
                               ? _buildWide(journey, memory, pad)
@@ -207,7 +245,6 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
   // ---------------------------------------------------------------- 手机
 
   Widget _buildPhone(Journey journey, PlaybackMemory memory, EdgeInsets pad) {
-    final resumeJourney = _resumeJourney(memory);
     final segments = journey.segments;
     final locked = _isLocked(journey);
 
@@ -232,23 +269,7 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
               children: [
                 _JourneyHead(journey: journey, wide: false),
                 const SizedBox(height: 12),
-                Expanded(
-                  child: resumeJourney != null
-                      ? ContinueCard(
-                          journey: resumeJourney,
-                          memory: memory,
-                          onTap: () => _openPlayer(
-                            resumeJourney,
-                            startSegmentId: memory.segmentId,
-                            startSeconds: memory.elapsedSeconds,
-                          ),
-                        )
-                      : StartJourneyCard(
-                          journey: journey,
-                          memory: memory,
-                          onTap: () => _openFromStart(journey, locked),
-                        ),
-                ),
+                Expanded(child: _mainActionCard(journey, memory)),
               ],
             ),
           ),
@@ -283,7 +304,6 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
   // ---------------------------------------------------------------- 宽屏
 
   Widget _buildWide(Journey journey, PlaybackMemory memory, EdgeInsets pad) {
-    final resumeJourney = _resumeJourney(memory);
     final segments = journey.segments;
     final locked = _isLocked(journey);
 
@@ -309,23 +329,7 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
               children: [
                 _JourneyHead(journey: journey, wide: true),
                 const SizedBox(height: 18),
-                Expanded(
-                  child: resumeJourney != null
-                      ? ContinueCard(
-                          journey: resumeJourney,
-                          memory: memory,
-                          onTap: () => _openPlayer(
-                            resumeJourney,
-                            startSegmentId: memory.segmentId,
-                            startSeconds: memory.elapsedSeconds,
-                          ),
-                        )
-                      : StartJourneyCard(
-                          journey: journey,
-                          memory: memory,
-                          onTap: () => _openFromStart(journey, locked),
-                        ),
-                ),
+                Expanded(child: _mainActionCard(journey, memory)),
                 const SizedBox(height: 18),
                 _RouteProgressCard(journey: journey, memory: memory),
               ],
@@ -408,6 +412,29 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
   }
 
   // ---------------------------------------------------------------- 共用
+
+  /// 主行动卡：记忆线路与展示线路一致时「继续观看」，
+  /// 否则展示线路自己的「开始旅途」（多线路下避免串线）
+  Widget _mainActionCard(Journey journey, PlaybackMemory memory) {
+    final resumeJourney = _resumeJourney(memory);
+    final locked = _isLocked(journey);
+    if (resumeJourney != null && resumeJourney.id == journey.id) {
+      return ContinueCard(
+        journey: resumeJourney,
+        memory: memory,
+        onTap: () => _openPlayer(
+          resumeJourney,
+          startSegmentId: memory.segmentId,
+          startSeconds: memory.elapsedSeconds,
+        ),
+      );
+    }
+    return StartJourneyCard(
+      journey: journey,
+      memory: memory,
+      onTap: () => _openFromStart(journey, locked),
+    );
+  }
 
   bool _isLocked(Journey journey) =>
       !journey.isFree && !prefsController.unlocks.isUnlocked(journey.id);
@@ -583,6 +610,82 @@ class _JourneyHead extends StatelessWidget {
           style: wide ? AppText.meta.copyWith(fontSize: 13) : AppText.meta,
         ),
       ],
+    );
+  }
+}
+
+/// 线路切换器：顶栏下方的胶囊组（多线路时显示）
+class _JourneySwitcher extends StatelessWidget {
+  final List<Journey> journeys;
+  final String selectedId;
+  final EdgeInsets pad;
+  final bool wide;
+  final ValueChanged<String> onSelect;
+
+  const _JourneySwitcher({
+    required this.journeys,
+    required this.selectedId,
+    required this.pad,
+    required this.wide,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final left = wide ? pad.left + 36 : (pad.left > 0 ? pad.left : 18.0);
+    final right = wide ? pad.right + 36 : (pad.right > 24 ? pad.right : 24.0);
+
+    return SizedBox(
+      height: wide ? 40 : 34,
+      child: Padding(
+        padding: EdgeInsets.only(left: left, right: right),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < journeys.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              _capsule(journeys[i]),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _capsule(Journey journey) {
+    final selected = journey.id == selectedId;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: selected
+          ? '当前线路：${journey.name}'
+          : '切换到线路：${journey.name}',
+      child: InkWell(
+        onTap: selected ? null : () => onSelect(journey.id),
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.accentSoft : AppColors.neutralSoft,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected ? AppColors.accentBorder : Colors.transparent,
+            ),
+          ),
+          child: Text(
+            journey.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              color: selected ? AppColors.text1 : AppColors.text3,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

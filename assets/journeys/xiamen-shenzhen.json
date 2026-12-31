@@ -1,0 +1,430 @@
+{
+  "id": "xiamen-shenzhen",
+  "name": "厦门 → 深圳",
+  "subtitle": "碧海蓝天 · 沿着海岸线向南",
+  "coverImage": "cover.jpg",
+  "segments": [
+    {
+      "id": "xm01",
+      "name": "厦门湾 · 出发",
+      "narration": "晨光落在湾口，海在窗外慢慢亮起来",
+      "durationMinutes": 8,
+      "baseSpeed": 1.0,
+      "layers": {
+        "skyline": {
+          "parallax": 0.04,
+          "files": [
+            "assets/lines/xm-xm01-a_001.jpg",
+            "assets/lines/xm-xm01-a_002.jpg",
+            "assets/lines/xm-xm01-a_003.jpg",
+            "assets/lines/xm-xm01-a_004.jpg",
+            "assets/lines/xm-xm01-a_005.jpg"
+          ]
+        },
+        "midground": {
+          "parallax": 0.22,
+          "files": [
+            "assets/lines/xm-xm01-b_001.jpg",
+            "assets/lines/xm-xm01-b_002.jpg",
+            "assets/lines/xm-xm01-b_003.jpg",
+            "assets/lines/xm-xm01-b_004.jpg",
+            "assets/lines/xm-xm01-b_005.jpg"
+          ]
+        },
+        "subject": {
+          "parallax": 0.8,
+          "files": [
+            "assets/lines/xm-xm01-c_001.jpg",
+            "assets/lines/xm-xm01-c_002.jpg",
+            "assets/lines/xm-xm01-c_003.jpg",
+            "assets/lines/xm-xm01-c_004.jpg",
+            "assets/lines/xm-xm01-c_005.jpg"
+          ]
+        },
+        "foreground": {
+          "parallax": 2.4,
+          "files": [
+            "assets/lines/xm-xm01-d_001.jpg",
+            "assets/lines/xm-xm01-d_002.jpg",
+            "assets/lines/xm-xm01-d_003.jpg",
+            "assets/lines/xm-xm01-d_004.jpg",
+            "assets/lines/xm-xm01-d_005.jpg"
+          ]
+        }
+      },
+      "events": [
+        { "type": "passing", "at": 0.10, "duration": 7, "fade": 1.5 },
+        { "type": "station", "at": 0.30, "duration": 26, "fade": 5.0 },
+        { "type": "passing", "at": 0.52, "duration": 6, "fade": 1.2 },
+        { "type": "passing", "at": 0.70, "duration": 7, "fade": 1.5 },
+        { "type": "station", "at": 0.88, "duration": 22, "fade": 4.5 }
+      ],
+      "subscenes": [
+        {
+          "id": "xm01-1",
+          "title": "湾口晨光",
+          "subtitle": "阳光先落在海面上，海湾在窗外慢慢铺开。",
+          "start": 0,
+          "end": 170,
+          "showAt": 8
+        },
+        {
+          "id": "xm01-2",
+          "title": "海面与岛屿",
+          "subtitle": "几座小岛浮在亮蓝的海上，船影划过一道白线。",
+          "start": 170,
+          "end": 350,
+          "showAt": 172
+        },
+        {
+          "id": "xm01-3",
+          "title": "跨海桥影",
+          "subtitle": "浅色的桥从湾上掠过，白墙楼宇沿岸排开。",
+          "start": 350,
+          "end": 480,
+          "showAt": 360
+        }
+      ]
+    },
+    {
+      "id": "xm02",
+      "name": "漳州 · 海岸与滩涂",
+      "narration": "海湾一道接一道地铺开",
+      "durationMinutes": 10,
+      "baseSpeed": 1.05,
+      "layers": {
+        "skyline": {
+          "parallax": 0.04,
+          "files": [
+            "assets/lines/xm-xm02-a_001.jpg",
+            "assets/lines/xm-xm02-a_002.jpg",
+            "assets/lines/xm-xm02-a_003.jpg",
+            "assets/lines/xm-xm02-a_004.jpg",
+            "assets/lines/xm-xm02-a_005.jpg"
+          ]
+        },
+        "midground": {
+          "parallax": 0.22,
+          "files": [
+            "assets/lines/xm-xm02-b_001.jpg",
+            "assets/lines/xm-xm02-b_002.jpg",
+            "assets/lines/xm-xm02-b_003.jpg",
+            "assets/lines/xm-xm02-b_004.jpg",
+            "assets/lines/xm-xm02-b_005.jpg"
+          ]
+        },
+        "subject": {
+          "parallax": 0.8,
+          "files": [
+            "assets/lines/xm-xm02-c_001.jpg",
+            "assets/lines/xm-xm02-c_002.jpg",
+            "assets/lines/xm-xm02-c_003.jpg",
+            "assets/lines/xm-xm02-c_004.jpg",
+            "assets/lines/xm-xm02-c_005.jpg"
+          ]
+        },
+        "foreground": {
+          "parallax": 2.4,
+          "files": [
+            "assets/lines/xm-xm02-d_001.jpg",
+            "assets/lines/xm-xm02-d_002.jpg",
+            "assets/lines/xm-xm02-d_003.jpg",
+            "assets/lines/xm-xm02-d_004.jpg",
+            "assets/lines/xm-xm02-d_005.jpg"
+          ]
+        }
+      },
+      "events": [
+        { "type": "passing", "at": 0.12, "duration": 7, "fade": 1.5 },
+        { "type": "station", "at": 0.32, "duration": 24, "fade": 5.0 },
+        { "type": "passing", "at": 0.55, "duration": 6, "fade": 1.2 },
+        { "type": "station", "at": 0.74, "duration": 22, "fade": 4.5 },
+        { "type": "passing", "at": 0.92, "duration": 7, "fade": 1.5 }
+      ],
+      "subscenes": [
+        {
+          "id": "xm02-1",
+          "title": "海湾铺开",
+          "subtitle": "海水在浅滩上摊得很开，一道湾接着一道湾。",
+          "start": 0,
+          "end": 200,
+          "showAt": 2
+        },
+        {
+          "id": "xm02-2",
+          "title": "滩涂与渔排",
+          "subtitle": "整齐的渔排浮在退潮的水面上，阳光把水面照成银白。",
+          "start": 200,
+          "end": 400,
+          "showAt": 212
+        },
+        {
+          "id": "xm02-3",
+          "title": "岛屿列队",
+          "subtitle": "近岸的岛更绿，远处的岛只剩一抹浅青，一路向海延伸。",
+          "start": 400,
+          "end": 600,
+          "showAt": 402
+        }
+      ]
+    },
+    {
+      "id": "xm03",
+      "name": "潮汕 · 内海湾",
+      "narration": "对岸的城市贴着水边铺开",
+      "durationMinutes": 10,
+      "baseSpeed": 1.08,
+      "layers": {
+        "skyline": {
+          "parallax": 0.04,
+          "files": [
+            "assets/lines/xm-xm03-a_001.jpg",
+            "assets/lines/xm-xm03-a_002.jpg",
+            "assets/lines/xm-xm03-a_003.jpg",
+            "assets/lines/xm-xm03-a_004.jpg",
+            "assets/lines/xm-xm03-a_005.jpg"
+          ]
+        },
+        "midground": {
+          "parallax": 0.22,
+          "files": [
+            "assets/lines/xm-xm03-b_001.jpg",
+            "assets/lines/xm-xm03-b_002.jpg",
+            "assets/lines/xm-xm03-b_003.jpg",
+            "assets/lines/xm-xm03-b_004.jpg",
+            "assets/lines/xm-xm03-b_005.jpg"
+          ]
+        },
+        "subject": {
+          "parallax": 0.8,
+          "files": [
+            "assets/lines/xm-xm03-c_001.jpg",
+            "assets/lines/xm-xm03-c_002.jpg",
+            "assets/lines/xm-xm03-c_003.jpg",
+            "assets/lines/xm-xm03-c_004.jpg",
+            "assets/lines/xm-xm03-c_005.jpg"
+          ]
+        },
+        "foreground": {
+          "parallax": 2.4,
+          "files": [
+            "assets/lines/xm-xm03-d_001.jpg",
+            "assets/lines/xm-xm03-d_002.jpg",
+            "assets/lines/xm-xm03-d_003.jpg",
+            "assets/lines/xm-xm03-d_004.jpg",
+            "assets/lines/xm-xm03-d_005.jpg"
+          ]
+        }
+      },
+      "events": [
+        { "type": "passing", "at": 0.10, "duration": 6, "fade": 1.2 },
+        { "type": "station", "at": 0.28, "duration": 24, "fade": 5.0 },
+        { "type": "passing", "at": 0.48, "duration": 7, "fade": 1.5 },
+        { "type": "passing", "at": 0.66, "duration": 6, "fade": 1.2 },
+        { "type": "station", "at": 0.86, "duration": 26, "fade": 5.5 }
+      ],
+      "subscenes": [
+        {
+          "id": "xm03-1",
+          "title": "内海湾",
+          "subtitle": "海湾向陆地深处拐进去，对岸的城市贴着水边铺开。",
+          "start": 0,
+          "end": 180,
+          "showAt": 2
+        },
+        {
+          "id": "xm03-2",
+          "title": "跨海长桥",
+          "subtitle": "长桥从海面上划过，桥身被日光洗得发亮。",
+          "start": 180,
+          "end": 430,
+          "showAt": 190
+        },
+        {
+          "id": "xm03-3",
+          "title": "海岛与城",
+          "subtitle": "远处的海岛静静卧在湾口，近处的楼宇一栋接一栋亮起来。",
+          "start": 430,
+          "end": 600,
+          "showAt": 440
+        }
+      ]
+    },
+    {
+      "id": "xm04",
+      "name": "汕尾 · 红海湾",
+      "narration": "海天一色，是全程最开阔的一段",
+      "durationMinutes": 9,
+      "baseSpeed": 1.05,
+      "layers": {
+        "skyline": {
+          "parallax": 0.04,
+          "files": [
+            "assets/lines/xm-xm04-a_001.jpg",
+            "assets/lines/xm-xm04-a_002.jpg",
+            "assets/lines/xm-xm04-a_003.jpg",
+            "assets/lines/xm-xm04-a_004.jpg",
+            "assets/lines/xm-xm04-a_005.jpg"
+          ]
+        },
+        "midground": {
+          "parallax": 0.22,
+          "files": [
+            "assets/lines/xm-xm04-b_001.jpg",
+            "assets/lines/xm-xm04-b_002.jpg",
+            "assets/lines/xm-xm04-b_003.jpg",
+            "assets/lines/xm-xm04-b_004.jpg",
+            "assets/lines/xm-xm04-b_005.jpg"
+          ]
+        },
+        "subject": {
+          "parallax": 0.8,
+          "files": [
+            "assets/lines/xm-xm04-c_001.jpg",
+            "assets/lines/xm-xm04-c_002.jpg",
+            "assets/lines/xm-xm04-c_003.jpg",
+            "assets/lines/xm-xm04-c_004.jpg",
+            "assets/lines/xm-xm04-c_005.jpg"
+          ]
+        },
+        "foreground": {
+          "parallax": 2.4,
+          "files": [
+            "assets/lines/xm-xm04-d_001.jpg",
+            "assets/lines/xm-xm04-d_002.jpg",
+            "assets/lines/xm-xm04-d_003.jpg",
+            "assets/lines/xm-xm04-d_004.jpg",
+            "assets/lines/xm-xm04-d_005.jpg"
+          ]
+        }
+      },
+      "events": [
+        { "type": "passing", "at": 0.11, "duration": 6, "fade": 1.2 },
+        { "type": "station", "at": 0.32, "duration": 24, "fade": 5.0 },
+        { "type": "passing", "at": 0.55, "duration": 7, "fade": 1.5 },
+        { "type": "station", "at": 0.76, "duration": 22, "fade": 4.5 },
+        { "type": "passing", "at": 0.93, "duration": 6, "fade": 1.2 }
+      ],
+      "subscenes": [
+        {
+          "id": "xm04-1",
+          "title": "红海湾",
+          "subtitle": "海水弯成一道宽阔的弧，浪线一层一层推上沙滩。",
+          "start": 0,
+          "end": 180,
+          "showAt": 2
+        },
+        {
+          "id": "xm04-2",
+          "title": "半岛与沙滩",
+          "subtitle": "半岛伸进海里，白沙滩在日光下亮得温柔。",
+          "start": 180,
+          "end": 370,
+          "showAt": 190
+        },
+        {
+          "id": "xm04-3",
+          "title": "风向海岸",
+          "subtitle": "白色风车慢慢转着，海面一直亮到天边。",
+          "start": 370,
+          "end": 540,
+          "showAt": 380
+        }
+      ]
+    },
+    {
+      "id": "xm05",
+      "name": "惠深 · 都市向海",
+      "narration": "楼群映着阳光，列车沿着海慢慢停下",
+      "durationMinutes": 11,
+      "baseSpeed": 0.95,
+      "layers": {
+        "skyline": {
+          "parallax": 0.04,
+          "files": [
+            "assets/lines/xm-xm05-a_001.jpg",
+            "assets/lines/xm-xm05-a_002.jpg",
+            "assets/lines/xm-xm05-a_003.jpg",
+            "assets/lines/xm-xm05-a_004.jpg",
+            "assets/lines/xm-xm05-a_005.jpg"
+          ]
+        },
+        "midground": {
+          "parallax": 0.22,
+          "files": [
+            "assets/lines/xm-xm05-b_001.jpg",
+            "assets/lines/xm-xm05-b_002.jpg",
+            "assets/lines/xm-xm05-b_003.jpg",
+            "assets/lines/xm-xm05-b_004.jpg",
+            "assets/lines/xm-xm05-b_005.jpg"
+          ]
+        },
+        "subject": {
+          "parallax": 0.8,
+          "files": [
+            "assets/lines/xm-xm05-c_001.jpg",
+            "assets/lines/xm-xm05-c_002.jpg",
+            "assets/lines/xm-xm05-c_003.jpg",
+            "assets/lines/xm-xm05-c_004.jpg",
+            "assets/lines/xm-xm05-c_005.jpg"
+          ]
+        },
+        "foreground": {
+          "parallax": 2.4,
+          "files": [
+            "assets/lines/xm-xm05-d_001.jpg",
+            "assets/lines/xm-xm05-d_002.jpg",
+            "assets/lines/xm-xm05-d_003.jpg",
+            "assets/lines/xm-xm05-d_004.jpg",
+            "assets/lines/xm-xm05-d_005.jpg"
+          ]
+        }
+      },
+      "events": [
+        { "type": "passing", "at": 0.12, "duration": 7, "fade": 1.5 },
+        { "type": "station", "at": 0.30, "duration": 24, "fade": 5.0 },
+        { "type": "passing", "at": 0.52, "duration": 6, "fade": 1.2 },
+        { "type": "station", "at": 0.72, "duration": 22, "fade": 4.5 },
+        { "type": "station", "at": 0.88, "duration": 40, "fade": 9.0 }
+      ],
+      "subscenes": [
+        {
+          "id": "xm05-1",
+          "title": "大亚湾",
+          "subtitle": "海湾又宽了起来，新城的白色楼群沿着岸线升起。",
+          "start": 0,
+          "end": 220,
+          "showAt": 2
+        },
+        {
+          "id": "xm05-2",
+          "title": "滨海新城",
+          "subtitle": "玻璃幕墙映着蓝天和阳光，港口的吊臂慢慢从窗边退后。",
+          "start": 220,
+          "end": 440,
+          "showAt": 230
+        },
+        {
+          "id": "xm05-3",
+          "title": "深圳天际线",
+          "subtitle": "高楼在晴空下一栋栋亮着光，列车沿着海向城里慢慢停下。",
+          "start": 440,
+          "end": 660,
+          "showAt": 450
+        }
+      ]
+    }
+  ],
+  "transitions": {
+    "type": "crossfade",
+    "durationSeconds": 2.8,
+    "manualDurationSeconds": 0.7,
+    "boundaries": [
+      { "from": "xm01", "to": "xm02", "type": "crossfade", "durationSeconds": 3.2 },
+      { "from": "xm02", "to": "xm03", "type": "crossfade", "durationSeconds": 3.2 },
+      { "from": "xm03", "to": "xm04", "type": "crossfade", "durationSeconds": 3.2 },
+      { "from": "xm04", "to": "xm05", "type": "crossfade", "durationSeconds": 3.2 }
+    ]
+  },
+  "free": true
+}
