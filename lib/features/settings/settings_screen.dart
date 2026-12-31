@@ -16,6 +16,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../core/i18n.dart';
 import '../../core/journey/journey.dart';
 import '../../core/purchase/purchase_controller.dart';
 import '../../core/storage/preferences.dart';
@@ -51,10 +52,10 @@ class SettingsScreen extends StatelessWidget {
   ) async {
     final messenger = ScaffoldMessenger.of(context);
     final result = await controller.restore();
-    final msg = controller.message ?? '未找到可恢复的购买';
+    final msg = controller.message ?? S.restoreNone;
     messenger.showSnackBar(
       SnackBar(
-        content: Text(result.isSuccess ? '已恢复购买内容' : msg),
+        content: Text(result.isSuccess ? S.restoredOk : msg),
         backgroundColor: const Color(0xFF2A2A2A),
       ),
     );
@@ -83,13 +84,13 @@ class SettingsScreen extends StatelessWidget {
         final leftCol = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const _SectionLabel('画面'),
+            _SectionLabel(S.sectionDisplay),
             _QualityPicker(controller: controller, current: p.quality),
             const SizedBox(height: 8),
             _SwitchTile(
               icon: Icons.battery_saver_outlined,
-              title: '强制省电模式',
-              subtitle: '始终关闭近景层并降低帧率，不随系统自动切换',
+              title: S.forceSaver,
+              subtitle: S.forceSaverDesc,
               value: p.forceSaver,
               onChanged: controller.setForceSaver,
             ),
@@ -101,24 +102,24 @@ class SettingsScreen extends StatelessWidget {
         final rightCol = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const _SectionLabel('旅途'),
+            _SectionLabel(S.sectionJourney),
             _SwitchTile(
               icon: Icons.alt_route_outlined,
-              title: '旅途事件',
-              subtitle: '隧道、进站减速、会车，在观赏中自然发生',
+              title: S.eventsTitle,
+              subtitle: S.eventsDesc,
               value: p.eventsEnabled,
               onChanged: controller.setEventsEnabled,
             ),
             _SwitchTile(
               icon: Icons.cloud_outlined,
-              title: '天气效果',
-              subtitle: '阴天色调与玻璃水珠',
+              title: S.weatherTitle,
+              subtitle: S.weatherDesc,
               value: p.weatherEnabled,
               onChanged: controller.setWeatherEnabled,
             ),
             _SwitchTile(
               icon: Icons.history_outlined,
-              title: '记住播放进度',
+              title: S.rememberProgress,
               subtitle: progressSubtitle(memory, journey),
               value: p.rememberProgress,
               onChanged: controller.setRememberProgress,
@@ -133,8 +134,8 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 8),
               _ActionTile(
                 icon: Icons.restore,
-                label: '恢复购买',
-                description: '换了设备或重装后，重新取回已购买的线路',
+                label: S.restorePurchases,
+                description: S.restoreDesc,
                 onTap: () => _restorePurchases(
                   context,
                   purchaseController!,
@@ -166,7 +167,7 @@ class SettingsScreen extends StatelessWidget {
                     children: [
                       Semantics(
                         button: true,
-                        label: '返回',
+                        label: S.back,
                         child: InkResponse(
                           onTap: () => Navigator.of(context).maybePop(),
                           radius: 24,
@@ -182,8 +183,8 @@ class SettingsScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      const Text(
-                        '设置',
+                      Text(
+                        S.settings,
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w600,
@@ -224,7 +225,7 @@ class SettingsScreen extends StatelessWidget {
 /// 「记住播放进度」副标题：人类可读（路段名 + 分:秒），不再暴露原始字段
 String progressSubtitle(PlaybackMemory memory, Journey? journey) {
   if (!memory.hasProgress || memory.segmentId == null) {
-    return '下次打开可从上次的路段继续';
+    return S.rememberDescDefault;
   }
   String? name;
   if (journey != null) {
@@ -236,7 +237,7 @@ String progressSubtitle(PlaybackMemory memory, Journey? journey) {
     }
   }
   final label = name ?? memory.segmentId!;
-  return '上次看到 · $label ${formatClock(memory.elapsedSeconds)}';
+  return S.lastSeenAt(label, formatClock(memory.elapsedSeconds));
 }
 
 /// 秒 → `分:秒`（如 05:02）；超过 1 小时为 `时:分:秒`
@@ -279,12 +280,12 @@ class _QualityPicker extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.high_quality_outlined,
+              const Icon(Icons.high_quality_outlined,
                   color: AppColors.text2, size: 18),
-              SizedBox(width: 8),
-              Text('素材质量', style: AppText.cardTitle),
+              const SizedBox(width: 8),
+              Text(S.materialQuality, style: AppText.cardTitle),
             ],
           ),
           const SizedBox(height: 10),
@@ -419,8 +420,8 @@ class _StatsRow extends StatelessWidget {
         Expanded(
           child: _StatCell(
             value: '$done',
-            unit: '/ $total 段',
-            caption: '已看完',
+            unit: S.statCompletedUnit(total),
+            caption: S.statCompleted,
           ),
         ),
         const SizedBox(width: 10),
@@ -428,7 +429,7 @@ class _StatsRow extends StatelessWidget {
           child: _StatCell(
             value: watchValue,
             unit: watchUnit,
-            caption: '累计观看',
+            caption: S.statTotalWatch,
           ),
         ),
       ],
@@ -510,21 +511,21 @@ class _SoftActions extends StatelessWidget {
       child: Row(
         children: [
           _SoftAction(
-            label: '清除播放进度',
+            label: S.clearProgress,
             onTap: () => _confirm(
               context,
-              title: '清除播放进度？',
-              body: '下次打开将从路段起点开始。',
+              title: S.clearProgressTitle,
+              body: S.clearProgressBody,
               onConfirm: controller.clearProgress,
             ),
           ),
           const SizedBox(width: 18),
           _SoftAction(
-            label: '恢复默认设置',
+            label: S.resetSettings,
             onTap: () => _confirm(
               context,
-              title: '恢复默认设置？',
-              body: '画质、旅途事件、解锁记录都会重置。此操作不可撤销。',
+              title: S.resetSettingsTitle,
+              body: S.resetSettingsBody,
               onConfirm: controller.resetAll,
             ),
           ),
@@ -548,12 +549,12 @@ class _SoftActions extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消', style: TextStyle(color: Colors.white54)),
+            child: Text(S.cancel, style: const TextStyle(color: Colors.white54)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('确定',
-                style: TextStyle(color: AppColors.accent)),
+            child: Text(S.confirm,
+                style: const TextStyle(color: AppColors.accent)),
           ),
         ],
       ),
@@ -603,10 +604,10 @@ class _UnlocksCard extends StatelessWidget {
     final count =
         unlocks.allUnlocked ? -1 : unlocks.unlockedJourneys.length;
     final label = unlocks.allUnlocked
-        ? '全部解锁'
+        ? S.unlockAll
         : count == 0
-            ? '尚未解锁线路包'
-            : '已解锁 $count 条线路';
+            ? S.unlockNone
+            : S.unlockCount(count);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -630,8 +631,8 @@ class _UnlocksCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   unlocks.allUnlocked
-                      ? '感谢支持，所有风景都已打开'
-                      : '更多线路将在后续版本开放',
+                      ? S.unlockAllDesc
+                      : S.unlockMoreDesc,
                   style: const TextStyle(fontSize: 12, color: AppColors.text3),
                 ),
               ],
@@ -727,8 +728,8 @@ class _VersionLineState extends State<_VersionLine> {
           child: Text.rich(
             TextSpan(
               children: [
-                const TextSpan(
-                  text: '哐当哐当',
+                TextSpan(
+                  text: S.brand,
                   style: TextStyle(
                     color: AppColors.text2,
                     fontWeight: FontWeight.w400,

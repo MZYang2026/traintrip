@@ -98,7 +98,9 @@
           "subtitle": "田野向后退去，远处的山脊还笼着薄雾。",
           "start": 0,
           "end": 170,
-          "showAt": 8
+          "showAt": 8,
+          "titleEn": "Fields of the plain",
+          "subtitleEn": "Fields drift backward as distant ridgelines still wear a thin haze."
         },
         {
           "id": "cp01-2",
@@ -106,7 +108,9 @@
           "subtitle": "浅丘缓缓起伏，一条河在谷地里拐了弯。",
           "start": 170,
           "end": 350,
-          "showAt": 172
+          "showAt": 172,
+          "titleEn": "Rolling hills and river bends",
+          "subtitleEn": "Low hills rise and fall while a river bends through the valley."
         },
         {
           "id": "cp01-3",
@@ -114,9 +118,13 @@
           "subtitle": "平原渐渐收窄，远山的轮廓在云层后清晰起来。",
           "start": 350,
           "end": 480,
-          "showAt": 352
+          "showAt": 352,
+          "titleEn": "Where the plain ends",
+          "subtitleEn": "The plain narrows and far mountains sharpen behind the clouds."
         }
-      ]
+      ],
+      "nameEn": "Chengdu Plain",
+      "narrationEn": "The train rolls out of the Chengdu Plain; fields fall behind and the skyline still traces the edge of the basin."
     },
     {
       "id": "cp02",
@@ -205,7 +213,9 @@
           "subtitle": "云压得很低，梯田和白墙村舍铺在山脚。",
           "start": 0,
           "end": 250,
-          "showAt": 2
+          "showAt": 2,
+          "titleEn": "Terraced hillsides",
+          "subtitleEn": "Clouds hang low as terraces and whitewashed villages line the foothills."
         },
         {
           "id": "cp02-2",
@@ -213,7 +223,9 @@
           "subtitle": "山势骤然收紧，云雾在深谷里聚了又散。",
           "start": 250,
           "end": 540,
-          "showAt": 252
+          "showAt": 252,
+          "titleEn": "Deep gorge",
+          "subtitleEn": "The mountains close in as mist gathers and fades in the deep valley."
         },
         {
           "id": "cp02-3",
@@ -221,9 +233,13 @@
           "subtitle": "层层山脊隐在雨雾里，列车沿着峡谷继续向前。",
           "start": 540,
           "end": 720,
-          "showAt": 542
+          "showAt": 542,
+          "titleEn": "Misty ridgelines",
+          "subtitleEn": "Ridge after ridge dissolves into drizzle as the train presses on through the gorge."
         }
-      ]
+      ],
+      "nameEn": "Ya'an · Gorges",
+      "narrationEn": "Rain and mist drape the gorge walls"
     },
     {
       "id": "cp03",
@@ -316,7 +332,9 @@
           "subtitle": "雪山在窗外缓缓铺开，草甸被夕阳染成暖金。",
           "start": 0,
           "end": 180,
-          "showAt": 2
+          "showAt": 2,
+          "titleEn": "First sight of snow peaks",
+          "subtitleEn": "Snow peaks unfold outside while sunset gilds the meadows warm gold."
         },
         {
           "id": "cp03-2",
@@ -324,7 +342,9 @@
           "subtitle": "牦牛低头吃草，溪水从草甸中间慢慢流过。",
           "start": 180,
           "end": 430,
-          "showAt": 182
+          "showAt": 182,
+          "titleEn": "Yaks on the meadow",
+          "subtitleEn": "Yaks graze with lowered heads as a stream threads through the meadow."
         },
         {
           "id": "cp03-3",
@@ -332,9 +352,13 @@
           "subtitle": "经幡在风里轻摆，雪山一路相随。",
           "start": 430,
           "end": 600,
-          "showAt": 432
+          "showAt": 432,
+          "titleEn": "Prayer flags and peaks",
+          "subtitleEn": "Prayer flags flutter in the wind and snow peaks keep company all the way."
         }
-      ]
+      ],
+      "nameEn": "Kangding · Plateau",
+      "narrationEn": "Snow mountains unfold slowly outside"
     },
     {
       "id": "cp04",
@@ -423,7 +447,9 @@
           "subtitle": "雪峰浮在云海之上，森林还笼着一层晨雾。",
           "start": 0,
           "end": 260,
-          "showAt": 2
+          "showAt": 2,
+          "titleEn": "Sea of clouds and peaks",
+          "subtitleEn": "Peaks float above a sea of clouds while the forest wears a veil of morning mist."
         },
         {
           "id": "cp04-2",
@@ -431,7 +457,9 @@
           "subtitle": "河水在谷地里分出支汊，针叶林一层叠着一层。",
           "start": 260,
           "end": 420,
-          "showAt": 262
+          "showAt": 262,
+          "titleEn": "Forest and river valley",
+          "subtitleEn": "The river splits into channels as conifer forests layer upon layer."
         },
         {
           "id": "cp04-3",
@@ -439,9 +467,13 @@
           "subtitle": "阳光穿过松枝，雪峰与河谷一同亮了起来。",
           "start": 420,
           "end": 660,
-          "showAt": 422
+          "showAt": 422,
+          "titleEn": "Morning light through pines",
+          "subtitleEn": "Sunlight breaks through the pines as peaks and valley light up together."
         }
-      ]
+      ],
+      "nameEn": "Nyingchi · Forest gorges",
+      "narrationEn": "Clouds drift above the forest"
     },
     {
       "id": "cp05",
@@ -524,7 +556,9 @@
           "subtitle": "拉萨河谷在正午的阳光下铺开，雪山横在天边。",
           "start": 0,
           "end": 230,
-          "showAt": 2
+          "showAt": 2,
+          "titleEn": "Valley and snow peaks",
+          "subtitleEn": "The Lhasa valley spreads under midday sun with snow peaks lining the horizon."
         },
         {
           "id": "cp05-2",
@@ -532,7 +566,9 @@
           "subtitle": "河水在宽浅的河滩上散开，远岸的建筑贴着山脚。",
           "start": 230,
           "end": 450,
-          "showAt": 232
+          "showAt": 232,
+          "titleEn": "Riverbanks and far shores",
+          "subtitleEn": "Water spreads across broad shallow banks as buildings hug the far foothills."
         },
         {
           "id": "cp05-3",
@@ -540,9 +576,13 @@
           "subtitle": "拉萨就在前方，列车开始缓缓减速。",
           "start": 450,
           "end": 600,
-          "showAt": 452
+          "showAt": 452,
+          "titleEn": "Approaching Lhasa",
+          "subtitleEn": "Lhasa lies just ahead as the train begins to slow."
         }
-      ]
+      ],
+      "nameEn": "Lhasa · River valley",
+      "narrationEn": "Arriving at the station"
     }
   ],
   "transitions": {
@@ -588,5 +628,7 @@
       }
     ]
   },
-  "free": true
+  "free": true,
+  "nameEn": "Chengdu → Lhasa",
+  "subtitleEn": "The world's highest railway · climbing four great steps"
 }

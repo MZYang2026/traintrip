@@ -1,3 +1,4 @@
+import '../../core/i18n.dart';
 import '../../core/purchase/purchase_controller.dart';
 import '../../core/purchase/purchase_service.dart';
 
@@ -47,15 +48,15 @@ class RevenueCatPurchaseService implements PurchaseService {
 
   @override
   Future<PurchaseResult> purchase(String productId) async =>
-      const PurchaseResult(
+      PurchaseResult(
         PurchaseOutcome.unknown,
-        message: '当前版本未启用内购',
+        message: S.iapDisabled,
       );
 
   @override
   Future<PurchaseResult> restore() async =>
-      const PurchaseResult(
+      PurchaseResult(
         PurchaseOutcome.unknown,
-        message: '当前版本未启用内购',
+        message: S.iapDisabled,
       );
 }

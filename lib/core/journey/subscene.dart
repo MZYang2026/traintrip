@@ -10,12 +10,21 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../i18n.dart';
+
 /// 单个子场景节点（段内时间，单位秒）
 @immutable
 class SubsceneNode {
   final String id;
-  final String title;
-  final String subtitle;
+
+  /// 中文标题（清单 `title`，语言回退基准）
+  final String titleZh;
+
+  /// 英文标题（清单 `titleEn`，缺省回退中文）
+  final String? titleEn;
+
+  final String subtitleZh;
+  final String? subtitleEn;
 
   /// 节点开始时间（段内秒）
   final double startSeconds;
@@ -44,12 +53,26 @@ class SubsceneNode {
 
   const SubsceneNode({
     required this.id,
-    required this.title,
-    required this.subtitle,
+    required String title,
+    this.titleEn,
+    required String subtitle,
+    this.subtitleEn,
     required this.startSeconds,
     required this.endSeconds,
     required this.displayAtSeconds,
-  });
+  })  : titleZh = title,
+        subtitleZh = subtitle;
+
+  /// 按当前语言取标题
+  String get title =>
+      S.isEn && titleEn != null && titleEn!.isNotEmpty ? titleEn! : titleZh;
+
+  /// 按当前语言取副文案
+  String get subtitle => S.isEn &&
+          subtitleEn != null &&
+          subtitleEn!.isNotEmpty
+      ? subtitleEn!
+      : subtitleZh;
 
   /// 节点在段内持续时长
   double get durationSeconds => endSeconds - startSeconds;
@@ -67,7 +90,9 @@ class SubsceneNode {
     return SubsceneNode(
       id: json['id'] as String? ?? 'n${index + 1}',
       title: json['title'] as String? ?? '',
+      titleEn: json['titleEn'] as String?,
       subtitle: json['subtitle'] as String? ?? '',
+      subtitleEn: json['subtitleEn'] as String?,
       startSeconds: start,
       endSeconds: end,
       displayAtSeconds: showAt,
@@ -76,8 +101,8 @@ class SubsceneNode {
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'title': title,
-        'subtitle': subtitle,
+        'title': titleZh,
+        'subtitle': subtitleZh,
         'start': startSeconds,
         'end': endSeconds,
         'showAt': displayAtSeconds,

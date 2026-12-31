@@ -3,11 +3,13 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'features/journey_list/journey_list_screen.dart';
 import 'features/player/player_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'platform/purchase/revenuecat_service.dart';
+import 'core/i18n.dart';
 import 'core/journey/journey.dart';
 import 'core/purchase/purchase_controller.dart';
 import 'core/purchase/purchase_service.dart';
@@ -92,6 +94,11 @@ Future<Journey> loadDefaultJourney() async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // 语言在启动时按系统 locale 解析一次
+  //（iOS「按 App 设置语言」会重启进程，运行中无需监听变化）
+  S.initFromLanguageCode(
+      PlatformDispatcher.instance.locale.languageCode);
+
   // 播放页强制横屏：车窗是 16:9 宽幅，竖屏会破坏构图
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.landscapeLeft,
@@ -163,7 +170,7 @@ class _TrainViewAppState extends State<TrainViewApp>
     return A11yScope(
       config: _a11y,
       child: MaterialApp(
-        title: '哐当哐当',
+        title: S.brand,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.dark(),
         // 偏好未就绪时显示短暂占位，避免用默认值渲染后再跳变

@@ -11,6 +11,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../core/i18n.dart';
 import '../../core/journey/journey.dart';
 import '../../core/journey/segment.dart';
 import '../../core/storage/preferences.dart';
@@ -55,7 +56,7 @@ class ContinueCard extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: '继续观看 ${journey.name}，${seg.name}，已观看 $pct%，剩余 $remaining',
+      label: S.continueA11y(journey.name, seg.name, pct, remaining),
       child: Material(
         color: AppColors.surface,
         clipBehavior: Clip.antiAlias,
@@ -126,7 +127,7 @@ class ContinueCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          '继续观看',
+                          S.continueWatching,
                           style: AppText.eyebrow.copyWith(
                             fontSize: wide ? 13 : 12,
                           ),
@@ -154,7 +155,7 @@ class ContinueCard extends StatelessWidget {
                     ),
                     SizedBox(height: wide ? 5 : 3),
                     Text(
-                      '上次看到 $elapsedLabel · 剩余 $remaining',
+                      S.lastSeen(elapsedLabel, remaining),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -186,7 +187,7 @@ class ContinueCard extends StatelessWidget {
                     Row(
                       children: [
                         Text(
-                          '已观看 $pct%',
+                          S.watchedPct(pct),
                           style: TextStyle(
                             fontSize: wide ? 13 : 12,
                             color: AppColors.text2,
@@ -199,7 +200,7 @@ class ContinueCard extends StatelessWidget {
                         Padding(
                           padding: EdgeInsets.only(right: wide ? 66 : 58),
                           child: Text(
-                            '累计 ${memory.totalWatchLabel}',
+                            S.totalWatchPrefix(memory.totalWatchLabel),
                             style: TextStyle(
                               fontSize: wide ? 13 : 12,
                               color: AppColors.text2,
@@ -230,12 +231,12 @@ class ContinueCard extends StatelessWidget {
   /// 剩余时间标签
   static String remainingLabel(Segment seg, double elapsed) {
     final left = seg.durationSeconds - elapsed;
-    if (left <= 0) return '0 分钟';
+    if (left <= 0) return S.minutes(0);
     final m = (left / 60).ceil();
     if (m >= 60) {
-      return '${(m / 60).toStringAsFixed(1)} 小时';
+      return S.hours(m / 60);
     }
-    return '$m 分钟';
+    return S.minutes(m);
   }
 
   static String _mmss(double seconds) {

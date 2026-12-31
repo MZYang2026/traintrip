@@ -8,6 +8,8 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../i18n.dart';
+
 import '../purchase/purchase_service.dart';
 import '../storage/preferences_controller.dart';
 
@@ -43,7 +45,7 @@ class PurchaseController extends ChangeNotifier {
   Future<void> initialize() async {
     if (!service.isConfigured) {
       _state = PurchaseState.unavailable;
-      _message = '当前版本未启用内购';
+      _message = S.iapDisabled;
       notifyListeners();
       return;
     }
@@ -88,21 +90,21 @@ class PurchaseController extends ChangeNotifier {
         // 成功后重新同步权益（以服务端为准）
         await prefs.syncUnlocksFromService(service, force: true);
         _state = PurchaseState.ready;
-        _message = result.message ?? '已解锁';
+        _message = result.message ?? S.unlockedMsg;
       case PurchaseOutcome.cancelled:
         _state = PurchaseState.ready;
         _message = null; // 用户主动取消，不提示
       case PurchaseOutcome.pending:
         _state = PurchaseState.ready;
-        _message = result.message ?? '等待确认中';
+        _message = result.message ?? S.pendingMsg;
       case PurchaseOutcome.alreadyOwned:
         await prefs.syncUnlocksFromService(service, force: true);
         _state = PurchaseState.ready;
-        _message = '已拥有该内容';
+        _message = S.alreadyOwnedMsg;
       case PurchaseOutcome.failed:
       case PurchaseOutcome.unknown:
         _state = PurchaseState.ready;
-        _message = result.message ?? '购买失败';
+        _message = result.message ?? S.purchaseFailedMsg;
     }
 
     notifyListeners();
@@ -128,9 +130,9 @@ class PurchaseController extends ChangeNotifier {
 
     if (result.outcome == PurchaseOutcome.success) {
       await prefs.syncUnlocksFromService(service, force: true);
-      _message = '已恢复购买内容';
+      _message = S.restoredOk;
     } else {
-      _message = result.message ?? '未找到可恢复的购买';
+      _message = result.message ?? S.restoreNone;
     }
 
     _state = PurchaseState.ready;

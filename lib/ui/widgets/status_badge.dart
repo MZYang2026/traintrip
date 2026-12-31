@@ -10,6 +10,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../core/i18n.dart';
 import '../../core/storage/preferences.dart';
 import '../theme/app_theme.dart';
 
@@ -40,24 +41,24 @@ class StatusBadge extends StatelessWidget {
       fg = AppColors.text3;
       bg = AppColors.neutralSoft;
       icon = Icons.lock_outline;
-      label = '未解锁';
+      label = S.lockedBadge;
     } else {
       switch (status) {
         case SegmentWatchStatus.completed:
           fg = AppColors.done;
           bg = AppColors.doneSoft;
           icon = Icons.check_circle;
-          label = '已看完';
+          label = S.completedBadge;
         case SegmentWatchStatus.watching:
           fg = AppColors.accent;
           bg = AppColors.accentSoft;
           icon = Icons.contrast;
-          label = '观看中 ${(progress.clamp(0.0, 1.0) * 100).round()}%';
+          label = S.watchingPct((progress.clamp(0.0, 1.0) * 100).round());
         case SegmentWatchStatus.unseen:
           fg = AppColors.text2;
           bg = AppColors.neutralSoft;
           icon = Icons.radio_button_unchecked;
-          label = '未看';
+          label = S.unseenBadge;
       }
     }
 

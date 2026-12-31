@@ -9,6 +9,7 @@
 import 'dart:convert';
 
 import '../engine/journey_engine.dart';
+import '../i18n.dart';
 
 /// 素材质量档位
 ///
@@ -48,15 +49,21 @@ enum MaterialQuality {
           : RenderQuality.full;
 
   String get label => switch (this) {
-        MaterialQuality.saver => '省电',
-        MaterialQuality.standard => '标准',
-        MaterialQuality.high => '高清',
+        MaterialQuality.saver => S.isEn ? 'Saver' : '省电',
+        MaterialQuality.standard => S.isEn ? 'Standard' : '标准',
+        MaterialQuality.high => S.isEn ? 'High' : '高清',
       };
 
   String get description => switch (this) {
-        MaterialQuality.saver => '关闭近景层并降低帧率，延长续航',
-        MaterialQuality.standard => '完整四层视差，默认',
-        MaterialQuality.high => '完整四层并提高素材解码精度',
+        MaterialQuality.saver => S.isEn
+            ? 'Hides the foreground layer and lowers the frame rate to save battery'
+            : '关闭近景层并降低帧率，延长续航',
+        MaterialQuality.standard => S.isEn
+            ? 'All four parallax layers, default'
+            : '完整四层视差，默认',
+        MaterialQuality.high => S.isEn
+            ? 'All four layers with higher decoding precision'
+            : '完整四层并提高素材解码精度',
       };
 }
 
@@ -74,9 +81,9 @@ enum SegmentWatchStatus {
 
 extension SegmentWatchStatusLabel on SegmentWatchStatus {
   String get label => switch (this) {
-        SegmentWatchStatus.unseen => '未看',
-        SegmentWatchStatus.watching => '观看中',
-        SegmentWatchStatus.completed => '已看',
+        SegmentWatchStatus.unseen => S.unseenBadge,
+        SegmentWatchStatus.watching => S.isEn ? 'Watching' : '观看中',
+        SegmentWatchStatus.completed => S.seenLabel,
       };
 }
 
@@ -330,10 +337,10 @@ class PlaybackMemory {
   /// 累计观看时长的人类可读表述
   String get totalWatchLabel {
     final h = totalWatchSeconds / 3600;
-    if (h >= 1) return '${h.toStringAsFixed(1)} 小时';
+    if (h >= 1) return S.hours(h);
     final m = totalWatchSeconds / 60;
-    if (m >= 1) return '${m.round()} 分钟';
-    return '${totalWatchSeconds.round()} 秒';
+    if (m >= 1) return S.minutes(m.round());
+    return S.secondsLabel(totalWatchSeconds.round());
   }
 
   @override

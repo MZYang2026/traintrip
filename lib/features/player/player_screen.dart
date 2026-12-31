@@ -10,6 +10,7 @@ import '../../core/engine/segment_transition.dart';
 import '../../core/fx/fx_director.dart';
 import '../../core/fx/journey_event.dart';
 import '../../core/fx/weather_overlay.dart';
+import '../../core/i18n.dart';
 import '../../core/journey/journey.dart';
 import '../../core/journey/segment.dart';
 import '../../core/journey/subscene.dart';
@@ -996,7 +997,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                       left: media.padding.left + 16,
                       child: _TopBarButton(
                         icon: Icons.arrow_back,
-                        label: '退出播放',
+                        label: S.exitPlayback,
                         visible: controlsVisible,
                         reduceMotion: _a11y?.reduceMotion ?? false,
                         onTap: _exitPlayer,
@@ -1007,7 +1008,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                       right: media.padding.right + 16,
                       child: _TopBarButton(
                         icon: Icons.tune,
-                        label: '设置',
+                        label: S.settings,
                         visible: controlsVisible,
                         enabled: !transitioning,
                         reduceMotion: _a11y?.reduceMotion ?? false,
@@ -1081,8 +1082,8 @@ class _FirstUseHint extends StatelessWidget {
           children: [
             Icon(Icons.touch_app, size: 16, color: primary),
             const SizedBox(width: 6),
-            const Text(
-              '轻点画面显示控制',
+            Text(
+              S.tapToShowControls,
               style: TextStyle(
                 color: Colors.white70,
                 fontSize: 12,
@@ -1141,7 +1142,7 @@ class _ChapterHud extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '第 ${segmentIndex + 1}/$total 段',
+                S.segmentPosition(segmentIndex + 1, total),
                 style: TextStyle(
                   color: primary,
                   fontSize: 12,
@@ -1198,7 +1199,7 @@ class _ChapterHud extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '剩余 ${_formatClock(remaining)}',
+                S.remainingClock(_formatClock(remaining)),
                 style: const TextStyle(color: Colors.white54, fontSize: 10),
               ),
               if (nodeCount > 0 && nodeIndex >= 0) ...[
@@ -1206,7 +1207,7 @@ class _ChapterHud extends StatelessWidget {
                 Container(width: 1, height: 9, color: Colors.white24),
                 const SizedBox(width: 10),
                 Text(
-                  '节点 ${nodeIndex + 1}/$nodeCount',
+                  S.nodeProgress(nodeIndex + 1, nodeCount),
                   style: const TextStyle(
                     color: Colors.white54,
                     fontSize: 10,
@@ -1264,7 +1265,7 @@ class _ArrivalOverlay extends StatelessWidget {
     final accent = Theme.of(context).colorScheme.primary;
     final count = journey.segments.length;
     final minutes = journey.estimatedMinutes;
-    final meta = '${journey.name} · $count 个路段 · 全程约 $minutes 分钟';
+    final meta = S.arrivalMeta(journey.name, count, minutes);
 
     // 减弱动态效果：保留透明度淡入（不产生位移），避免位移动画
     final slideOffset = reduceMotion ? 0.0 : 10.0;
@@ -1334,7 +1335,7 @@ class _ArrivalOverlay extends StatelessWidget {
                               ),
                               const SizedBox(height: 14),
                               Text(
-                                '全程已看完',
+                                S.journeyCompleted,
                                 style: TextStyle(
                                   color: accent,
                                   fontSize: 12,
@@ -1346,7 +1347,7 @@ class _ArrivalOverlay extends StatelessWidget {
                               Semantics(
                                 header: true,
                                 child: Text(
-                                  '已抵达$_destination',
+                                  S.arrivedAt(_destination),
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
                                     color: Colors.white,
@@ -1374,12 +1375,12 @@ class _ArrivalOverlay extends StatelessWidget {
                                 children: [
                                   _ArrivalChip(
                                     icon: Icons.check_circle_rounded,
-                                    label: '$count / $count 路段',
+                                    label: S.allSegmentsLabel(count),
                                     accent: accent,
                                   ),
                                   _ArrivalChip(
                                     icon: Icons.schedule_rounded,
-                                    label: '约 $minutes 分钟',
+                                    label: S.approxMinutes(minutes),
                                     accent: accent,
                                   ),
                                 ],
@@ -1393,8 +1394,8 @@ class _ArrivalOverlay extends StatelessWidget {
                                     Icons.replay_rounded,
                                     size: 18,
                                   ),
-                                  label: const Text(
-                                    '再次出发',
+                                  label: Text(
+                                    S.rideAgain,
                                     style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600,
@@ -1428,8 +1429,8 @@ class _ArrivalOverlay extends StatelessWidget {
                                               BorderRadius.circular(14),
                                         ),
                                       ),
-                                      child: const Text(
-                                        '选择路段',
+                                      child: Text(
+                                        S.chooseSegment,
                                         style: TextStyle(fontSize: 13),
                                       ),
                                     ),
@@ -1449,8 +1450,8 @@ class _ArrivalOverlay extends StatelessWidget {
                                               BorderRadius.circular(14),
                                         ),
                                       ),
-                                      child: const Text(
-                                        '返回线路',
+                                      child: Text(
+                                        S.backToJourneys,
                                         style: TextStyle(fontSize: 13),
                                       ),
                                     ),

@@ -10,6 +10,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../core/i18n.dart';
 import '../../core/journey/journey.dart';
 import '../../core/purchase/purchase_controller.dart';
 import '../../core/purchase/purchase_service.dart';
@@ -123,7 +124,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                   child: IconButton(
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.arrow_back, color: Colors.white70),
-                    tooltip: '返回',
+                    tooltip: S.back,
                   ),
                 ),
 
@@ -143,8 +144,8 @@ class _PaywallScreenState extends State<PaywallScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             // 标题
-                            const Text(
-                              '完整旅程',
+                            Text(
+                              S.fullJourney,
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 24,
@@ -164,8 +165,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              '${widget.journey.segments.length} 个路段 · '
-                              '${widget.journey.estimatedMinutes} 分钟',
+                              S.segmentsMinutes(
+                                  widget.journey.segments.length,
+                                  widget.journey.estimatedMinutes),
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 12,
@@ -176,7 +178,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
 
                             // 商品列表
                             if (!widget.controller.isConfigured)
-                              const _Notice(text: '当前版本未启用内购')
+                              _Notice(text: S.iapDisabled)
                             else if (widget.controller.state ==
                                 PurchaseState.loading)
                               const Center(
@@ -188,7 +190,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                                 ),
                               )
                             else if (products.isEmpty)
-                              const _Notice(text: '暂无可购买内容')
+                              _Notice(text: S.nothingToBuy)
                             else
                               for (final p in products)
                                 _ProductTile(
@@ -201,8 +203,8 @@ class _PaywallScreenState extends State<PaywallScreen> {
                             const SizedBox(height: 22),
 
                             // 说明
-                            const Text(
-                              '一次购买，永久拥有',
+                            Text(
+                              S.onceOwnedForever,
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 12,
@@ -211,8 +213,8 @@ class _PaywallScreenState extends State<PaywallScreen> {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            const Text(
-                              '支持 Apple 家庭共享',
+                            Text(
+                              S.familySharing,
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 11,
@@ -225,8 +227,8 @@ class _PaywallScreenState extends State<PaywallScreen> {
                             // 恢复购买
                             TextButton(
                               onPressed: _busy ? null : _restore,
-                              child: const Text(
-                                '恢复购买',
+                              child: Text(
+                                S.restorePurchases,
                                 style: TextStyle(
                                   color: Colors.white38,
                                   fontSize: 13,
@@ -280,7 +282,7 @@ class _ProductTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  product.title.isEmpty ? '完整线路包' : product.title,
+                  product.title.isEmpty ? S.fullPack : product.title,
                   style: const TextStyle(
                     fontSize: 15,
                     color: Colors.white,
@@ -329,7 +331,7 @@ class _ProductTile extends StatelessWidget {
                       color: Colors.black54,
                     ),
                   )
-                : const Text('购买'),
+                : Text(S.buy),
           ),
         ],
       ),

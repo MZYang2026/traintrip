@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../engine/kinematics.dart';
 import '../fx/journey_event.dart';
+import '../i18n.dart';
 import 'layer_role.dart';
 import 'layer_spec.dart';
 import 'subscene.dart';
@@ -15,10 +16,18 @@ import 'subscene.dart';
 class Segment implements SegmentLike {
   @override
   final String id; // "cp01"
-  final String name; // "成都平原"
 
-  /// 可选解说文案（v2.x 启用）
-  final String? narration;
+  /// 中文名称（清单 `name`，语言回退基准）
+  final String nameZh;
+
+  /// 英文名称（清单 `nameEn`，缺省回退中文）
+  final String? nameEn;
+
+  /// 中文解说文案（可选，v2.x 启用）
+  final String? narrationZh;
+
+  /// 英文解说文案（缺省回退中文）
+  final String? narrationEn;
 
   /// 建议播放时长（分钟）——仅作参考，实际播放按引擎推进
   final int durationMinutes;
@@ -44,16 +53,30 @@ class Segment implements SegmentLike {
   @override
   List<SubsceneNode> get subsceneNodes => subscenes;
 
+  /// 按当前语言取名称
+  String get name =>
+      S.isEn && nameEn != null && nameEn!.isNotEmpty ? nameEn! : nameZh;
+
+  /// 按当前语言取解说文案
+  String? get narration => S.isEn &&
+          narrationEn != null &&
+          narrationEn!.isNotEmpty
+      ? narrationEn
+      : narrationZh;
+
   const Segment({
     required this.id,
-    required this.name,
+    required String name,
+    this.nameEn,
+    String? narration,
+    this.narrationEn,
     required this.durationMinutes,
     required this.baseSpeed,
     required this.layers,
-    this.narration,
     this.events = const [],
     this.subscenes = const [],
-  });
+  })  : nameZh = name,
+        narrationZh = narration;
 
   /// 路段总时长（秒）——事件时间轴的基准
   double get durationSeconds => durationMinutes * 60.0;
@@ -186,7 +209,9 @@ class Segment implements SegmentLike {
     return Segment(
       id: id,
       name: name,
+      nameEn: json['nameEn'] as String?,
       narration: json['narration'] as String?,
+      narrationEn: json['narrationEn'] as String?,
       durationMinutes: (json['durationMinutes'] as num?)?.toInt() ?? 10,
       baseSpeed: (json['baseSpeed'] as num?)?.toDouble() ?? 1.0,
       layers: layers,

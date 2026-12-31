@@ -6,6 +6,7 @@ import '../../core/engine/journey_engine.dart';
 import '../../core/engine/kinematics.dart';
 import '../../core/fx/fx_director.dart';
 import '../../core/fx/journey_event.dart';
+import '../../core/i18n.dart';
 import '../../core/journey/layer_role.dart';
 import '../../ui/a11y.dart';
 import '../../ui/theme/app_theme.dart';
@@ -80,12 +81,12 @@ class PlayerControls extends StatelessWidget {
               children: [
                 RoundButton(
                   icon: Icons.format_list_bulleted,
-                  label: '路段列表',
+                  label: S.segmentList,
                   onTap: onOpenChapters,
                 ),
                 RoundButton(
                   icon: Icons.skip_previous,
-                  label: '上一段',
+                  label: S.prevSegment,
                   onTap: onPreviousSegment,
                   enabled: onPreviousSegment != null,
                 ),
@@ -93,7 +94,7 @@ class PlayerControls extends StatelessWidget {
                   icon: (engine.isPaused || pausePending)
                       ? Icons.play_arrow
                       : Icons.pause,
-                  label: (engine.isPaused || pausePending) ? '继续' : '暂停',
+                  label: (engine.isPaused || pausePending) ? S.resumeShort : S.pause,
                   onTap: () {
                     (onTogglePause ?? engine.togglePause)();
                     onToggleVisibility();
@@ -101,7 +102,7 @@ class PlayerControls extends StatelessWidget {
                 ),
                 RoundButton(
                   icon: Icons.skip_next,
-                  label: '下一段',
+                  label: S.nextSegment,
                   onTap: onNextSegment,
                   enabled: onNextSegment != null,
                 ),
@@ -113,7 +114,7 @@ class PlayerControls extends StatelessWidget {
                 ),
                 RoundButton(
                   icon: Icons.remove,
-                  label: '减速',
+                  label: S.slower,
                   onTap: () {
                     engine.setSpeed(engine.globalSpeed - 0.5);
                     onToggleVisibility();
@@ -122,7 +123,7 @@ class PlayerControls extends StatelessWidget {
                 _SpeedIndicator(engine: engine),
                 RoundButton(
                   icon: Icons.add,
-                  label: '加速',
+                  label: S.faster,
                   onTap: () {
                     engine.setSpeed(engine.globalSpeed + 0.5);
                     onToggleVisibility();
@@ -155,7 +156,7 @@ class _SpeedIndicator extends StatelessWidget {
             KinematicsAssert.maxForegroundScreensPerSecond;
 
         return Semantics(
-          label: '当前速度 ${engine.globalSpeed.toStringAsFixed(1)} 倍',
+          label: S.speedLabel(engine.globalSpeed),
           child: Container(
             width: 52,
             height: 48,
@@ -175,8 +176,8 @@ class _SpeedIndicator extends StatelessWidget {
                     ),
                   ),
                   if (tooFast)
-                    const Text(
-                      '偏快',
+                    Text(
+                      S.tooFast,
                       style: TextStyle(color: Colors.orange, fontSize: 9),
                     ),
                 ],

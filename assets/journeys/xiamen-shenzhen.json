@@ -53,11 +53,36 @@
         }
       },
       "events": [
-        { "type": "passing", "at": 0.10, "duration": 7, "fade": 1.5 },
-        { "type": "station", "at": 0.30, "duration": 26, "fade": 5.0 },
-        { "type": "passing", "at": 0.52, "duration": 6, "fade": 1.2 },
-        { "type": "passing", "at": 0.70, "duration": 7, "fade": 1.5 },
-        { "type": "station", "at": 0.88, "duration": 22, "fade": 4.5 }
+        {
+          "type": "passing",
+          "at": 0.1,
+          "duration": 7,
+          "fade": 1.5
+        },
+        {
+          "type": "station",
+          "at": 0.3,
+          "duration": 26,
+          "fade": 5.0
+        },
+        {
+          "type": "passing",
+          "at": 0.52,
+          "duration": 6,
+          "fade": 1.2
+        },
+        {
+          "type": "passing",
+          "at": 0.7,
+          "duration": 7,
+          "fade": 1.5
+        },
+        {
+          "type": "station",
+          "at": 0.88,
+          "duration": 22,
+          "fade": 4.5
+        }
       ],
       "subscenes": [
         {
@@ -66,7 +91,9 @@
           "subtitle": "阳光先落在海面上，海湾在窗外慢慢铺开。",
           "start": 0,
           "end": 170,
-          "showAt": 8
+          "showAt": 8,
+          "titleEn": "Morning light at the bay mouth",
+          "subtitleEn": "Sunlight lands first on the water as the bay unfolds outside the window."
         },
         {
           "id": "xm01-2",
@@ -74,7 +101,9 @@
           "subtitle": "几座小岛浮在亮蓝的海上，船影划过一道白线。",
           "start": 170,
           "end": 350,
-          "showAt": 172
+          "showAt": 172,
+          "titleEn": "Water and islands",
+          "subtitleEn": "Small islets float on bright blue water as boat wakes draw white lines."
         },
         {
           "id": "xm01-3",
@@ -82,9 +111,13 @@
           "subtitle": "浅色的桥从湾上掠过，白墙楼宇沿岸排开。",
           "start": 350,
           "end": 480,
-          "showAt": 360
+          "showAt": 360,
+          "titleEn": "Bridges over the bay",
+          "subtitleEn": "A pale bridge sweeps past and whitewashed buildings line the shore."
         }
-      ]
+      ],
+      "nameEn": "Xiamen Bay · Departure",
+      "narrationEn": "Morning light lands on the bay; the sea slowly brightens outside"
     },
     {
       "id": "xm02",
@@ -135,11 +168,36 @@
         }
       },
       "events": [
-        { "type": "passing", "at": 0.12, "duration": 7, "fade": 1.5 },
-        { "type": "station", "at": 0.32, "duration": 24, "fade": 5.0 },
-        { "type": "passing", "at": 0.55, "duration": 6, "fade": 1.2 },
-        { "type": "station", "at": 0.74, "duration": 22, "fade": 4.5 },
-        { "type": "passing", "at": 0.92, "duration": 7, "fade": 1.5 }
+        {
+          "type": "passing",
+          "at": 0.12,
+          "duration": 7,
+          "fade": 1.5
+        },
+        {
+          "type": "station",
+          "at": 0.32,
+          "duration": 24,
+          "fade": 5.0
+        },
+        {
+          "type": "passing",
+          "at": 0.55,
+          "duration": 6,
+          "fade": 1.2
+        },
+        {
+          "type": "station",
+          "at": 0.74,
+          "duration": 22,
+          "fade": 4.5
+        },
+        {
+          "type": "passing",
+          "at": 0.92,
+          "duration": 7,
+          "fade": 1.5
+        }
       ],
       "subscenes": [
         {
@@ -148,7 +206,9 @@
           "subtitle": "海水在浅滩上摊得很开，一道湾接着一道湾。",
           "start": 0,
           "end": 200,
-          "showAt": 2
+          "showAt": 2,
+          "titleEn": "Bays unfolding",
+          "subtitleEn": "The water spreads wide across the shallows, bay after bay."
         },
         {
           "id": "xm02-2",
@@ -156,7 +216,9 @@
           "subtitle": "整齐的渔排浮在退潮的水面上，阳光把水面照成银白。",
           "start": 200,
           "end": 400,
-          "showAt": 212
+          "showAt": 212,
+          "titleEn": "Flats and fish rafts",
+          "subtitleEn": "Neat fish rafts float on the ebb tide, sunlight turning the water silver."
         },
         {
           "id": "xm02-3",
@@ -164,9 +226,13 @@
           "subtitle": "近岸的岛更绿，远处的岛只剩一抹浅青，一路向海延伸。",
           "start": 400,
           "end": 600,
-          "showAt": 402
+          "showAt": 402,
+          "titleEn": "Islands in a line",
+          "subtitleEn": "Near islands turn green while far ones fade to pale blue, stretching seaward."
         }
-      ]
+      ],
+      "nameEn": "Zhangzhou · Coast and flats",
+      "narrationEn": "One bay after another spreads open"
     },
     {
       "id": "xm03",
@@ -217,11 +283,36 @@
         }
       },
       "events": [
-        { "type": "passing", "at": 0.10, "duration": 6, "fade": 1.2 },
-        { "type": "station", "at": 0.28, "duration": 24, "fade": 5.0 },
-        { "type": "passing", "at": 0.48, "duration": 7, "fade": 1.5 },
-        { "type": "passing", "at": 0.66, "duration": 6, "fade": 1.2 },
-        { "type": "station", "at": 0.86, "duration": 26, "fade": 5.5 }
+        {
+          "type": "passing",
+          "at": 0.1,
+          "duration": 6,
+          "fade": 1.2
+        },
+        {
+          "type": "station",
+          "at": 0.28,
+          "duration": 24,
+          "fade": 5.0
+        },
+        {
+          "type": "passing",
+          "at": 0.48,
+          "duration": 7,
+          "fade": 1.5
+        },
+        {
+          "type": "passing",
+          "at": 0.66,
+          "duration": 6,
+          "fade": 1.2
+        },
+        {
+          "type": "station",
+          "at": 0.86,
+          "duration": 26,
+          "fade": 5.5
+        }
       ],
       "subscenes": [
         {
@@ -230,7 +321,9 @@
           "subtitle": "海湾向陆地深处拐进去，对岸的城市贴着水边铺开。",
           "start": 0,
           "end": 180,
-          "showAt": 2
+          "showAt": 2,
+          "titleEn": "The inner bay",
+          "subtitleEn": "The bay turns inland while the city on the far shore spreads along the water."
         },
         {
           "id": "xm03-2",
@@ -238,7 +331,9 @@
           "subtitle": "长桥从海面上划过，桥身被日光洗得发亮。",
           "start": 180,
           "end": 430,
-          "showAt": 190
+          "showAt": 190,
+          "titleEn": "The long sea bridge",
+          "subtitleEn": "A long bridge crosses the sea, its deck polished bright by sunlight."
         },
         {
           "id": "xm03-3",
@@ -246,9 +341,13 @@
           "subtitle": "远处的海岛静静卧在湾口，近处的楼宇一栋接一栋亮起来。",
           "start": 430,
           "end": 600,
-          "showAt": 440
+          "showAt": 440,
+          "titleEn": "Islands and the city",
+          "subtitleEn": "Far islands rest at the bay mouth as buildings light up one by one."
         }
-      ]
+      ],
+      "nameEn": "Chaoshan · Inner bay",
+      "narrationEn": "The city across the water spreads along the shoreline"
     },
     {
       "id": "xm04",
@@ -299,11 +398,36 @@
         }
       },
       "events": [
-        { "type": "passing", "at": 0.11, "duration": 6, "fade": 1.2 },
-        { "type": "station", "at": 0.32, "duration": 24, "fade": 5.0 },
-        { "type": "passing", "at": 0.55, "duration": 7, "fade": 1.5 },
-        { "type": "station", "at": 0.76, "duration": 22, "fade": 4.5 },
-        { "type": "passing", "at": 0.93, "duration": 6, "fade": 1.2 }
+        {
+          "type": "passing",
+          "at": 0.11,
+          "duration": 6,
+          "fade": 1.2
+        },
+        {
+          "type": "station",
+          "at": 0.32,
+          "duration": 24,
+          "fade": 5.0
+        },
+        {
+          "type": "passing",
+          "at": 0.55,
+          "duration": 7,
+          "fade": 1.5
+        },
+        {
+          "type": "station",
+          "at": 0.76,
+          "duration": 22,
+          "fade": 4.5
+        },
+        {
+          "type": "passing",
+          "at": 0.93,
+          "duration": 6,
+          "fade": 1.2
+        }
       ],
       "subscenes": [
         {
@@ -312,7 +436,9 @@
           "subtitle": "海水弯成一道宽阔的弧，浪线一层一层推上沙滩。",
           "start": 0,
           "end": 180,
-          "showAt": 2
+          "showAt": 2,
+          "titleEn": "Red Bay",
+          "subtitleEn": "The water curves into a wide arc as wave lines roll onto the beach."
         },
         {
           "id": "xm04-2",
@@ -320,7 +446,9 @@
           "subtitle": "半岛伸进海里，白沙滩在日光下亮得温柔。",
           "start": 180,
           "end": 370,
-          "showAt": 190
+          "showAt": 190,
+          "titleEn": "Headland and beach",
+          "subtitleEn": "A headland reaches into the sea while white sand glows soft in the sun."
         },
         {
           "id": "xm04-3",
@@ -328,9 +456,13 @@
           "subtitle": "白色风车慢慢转着，海面一直亮到天边。",
           "start": 370,
           "end": 540,
-          "showAt": 380
+          "showAt": 380,
+          "titleEn": "Wind toward the coast",
+          "subtitleEn": "White windmills turn slowly as the sea shines all the way to the horizon."
         }
-      ]
+      ],
+      "nameEn": "Shanwei · Red Bay",
+      "narrationEn": "Where sea and sky meet — the widest view of the whole ride"
     },
     {
       "id": "xm05",
@@ -381,11 +513,36 @@
         }
       },
       "events": [
-        { "type": "passing", "at": 0.12, "duration": 7, "fade": 1.5 },
-        { "type": "station", "at": 0.30, "duration": 24, "fade": 5.0 },
-        { "type": "passing", "at": 0.52, "duration": 6, "fade": 1.2 },
-        { "type": "station", "at": 0.72, "duration": 22, "fade": 4.5 },
-        { "type": "station", "at": 0.88, "duration": 40, "fade": 9.0 }
+        {
+          "type": "passing",
+          "at": 0.12,
+          "duration": 7,
+          "fade": 1.5
+        },
+        {
+          "type": "station",
+          "at": 0.3,
+          "duration": 24,
+          "fade": 5.0
+        },
+        {
+          "type": "passing",
+          "at": 0.52,
+          "duration": 6,
+          "fade": 1.2
+        },
+        {
+          "type": "station",
+          "at": 0.72,
+          "duration": 22,
+          "fade": 4.5
+        },
+        {
+          "type": "station",
+          "at": 0.88,
+          "duration": 40,
+          "fade": 9.0
+        }
       ],
       "subscenes": [
         {
@@ -394,7 +551,9 @@
           "subtitle": "海湾又宽了起来，新城的白色楼群沿着岸线升起。",
           "start": 0,
           "end": 220,
-          "showAt": 2
+          "showAt": 2,
+          "titleEn": "Daya Bay",
+          "subtitleEn": "The bay widens again as white new-town towers rise along the shore."
         },
         {
           "id": "xm05-2",
@@ -402,7 +561,9 @@
           "subtitle": "玻璃幕墙映着蓝天和阳光，港口的吊臂慢慢从窗边退后。",
           "start": 220,
           "end": 440,
-          "showAt": 230
+          "showAt": 230,
+          "titleEn": "The seaside new town",
+          "subtitleEn": "Glass towers mirror blue sky and sun while port cranes slide past the window."
         },
         {
           "id": "xm05-3",
@@ -410,9 +571,13 @@
           "subtitle": "高楼在晴空下一栋栋亮着光，列车沿着海向城里慢慢停下。",
           "start": 440,
           "end": 660,
-          "showAt": 450
+          "showAt": 450,
+          "titleEn": "The city skyline",
+          "subtitleEn": "Towers glow one by one under a clear sky as the train eases to a stop by the sea."
         }
-      ]
+      ],
+      "nameEn": "Huizhou–Shenzhen · City meets sea",
+      "narrationEn": "Towers mirror the sunlight as the train slows along the sea"
     }
   ],
   "transitions": {
@@ -420,11 +585,33 @@
     "durationSeconds": 2.8,
     "manualDurationSeconds": 0.7,
     "boundaries": [
-      { "from": "xm01", "to": "xm02", "type": "crossfade", "durationSeconds": 3.2 },
-      { "from": "xm02", "to": "xm03", "type": "crossfade", "durationSeconds": 3.2 },
-      { "from": "xm03", "to": "xm04", "type": "crossfade", "durationSeconds": 3.2 },
-      { "from": "xm04", "to": "xm05", "type": "crossfade", "durationSeconds": 3.2 }
+      {
+        "from": "xm01",
+        "to": "xm02",
+        "type": "crossfade",
+        "durationSeconds": 3.2
+      },
+      {
+        "from": "xm02",
+        "to": "xm03",
+        "type": "crossfade",
+        "durationSeconds": 3.2
+      },
+      {
+        "from": "xm03",
+        "to": "xm04",
+        "type": "crossfade",
+        "durationSeconds": 3.2
+      },
+      {
+        "from": "xm04",
+        "to": "xm05",
+        "type": "crossfade",
+        "durationSeconds": 3.2
+      }
     ]
   },
-  "free": true
+  "free": true,
+  "nameEn": "Xiamen → Shenzhen",
+  "subtitleEn": "Blue sea and sky · heading south along the coast"
 }

@@ -10,6 +10,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/i18n.dart';
 import '../../core/journey/journey.dart';
 import '../../core/journey/subscene.dart';
 
@@ -206,7 +207,7 @@ class RouteProgressRail extends StatelessWidget {
 
     return Semantics(
       container: true,
-      label: '路线进度：第 ${current + 1}/${segments.length} 段',
+      label: S.routeProgressA11y(current + 1, segments.length),
       child: ExcludeSemantics(
         child: SizedBox(
           height: 3,

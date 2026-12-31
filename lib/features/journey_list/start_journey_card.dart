@@ -10,6 +10,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../core/i18n.dart';
 import '../../core/journey/journey.dart';
 import '../../core/storage/preferences.dart';
 import '../../ui/layout_breakpoints.dart';
@@ -37,13 +38,14 @@ class StartJourneyCard extends StatelessWidget {
     final total = journey.segments.length;
     final done = memory?.completedCountFor(journey.id) ?? 0;
 
-    final title = first == null ? '开始旅途' : '从「${first.name}」出发';
-    final subtitle =
-        '全程约 ${journey.estimatedMinutes} 分钟 · $total 个路段 · 随时可暂停';
+    final title = first == null ? S.startJourney : S.departFrom(first.name);
+    final subtitle = S.startSubtitle(journey.estimatedMinutes, total);
 
     return Semantics(
       button: true,
-      label: '开始旅途，${journey.name}，$subtitle',
+      label: S.isEn
+          ? '${S.startJourney}, ${journey.name}, $subtitle'
+          : '${S.startJourney}，${journey.name}，$subtitle',
       child: ClipRRect(
         borderRadius: BorderRadius.circular(wide ? 18 : 16),
         child: Stack(
@@ -93,7 +95,7 @@ class StartJourneyCard extends StatelessWidget {
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                '开始旅途',
+                                S.startJourney,
                                 style: AppText.eyebrow.copyWith(
                                   fontSize: wide ? 13 : 12,
                                 ),
@@ -133,7 +135,7 @@ class StartJourneyCard extends StatelessWidget {
                           Padding(
                             padding: EdgeInsets.only(right: wide ? 64 : 56),
                             child: Text(
-                              '$done / $total 段已看完',
+                              S.segmentsDoneOf(done, total),
                               style: TextStyle(
                                 fontSize: wide ? 13 : 12,
                                 color: AppColors.text3,

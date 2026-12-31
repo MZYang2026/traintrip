@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../i18n.dart';
 import 'segment.dart';
 
 /// 路段之间的过渡方式
@@ -164,9 +165,16 @@ class TransitionSpec {
 /// 一条线路（如"成都 → 拉萨"）
 @immutable
 class Journey {
-  final String id; // "cd-lhasa"
-  final String name; // "成都 → 拉萨"
-  final String subtitle;
+  final String id;
+
+  /// 中文名称（清单 `name`，语言回退基准）
+  final String nameZh;
+
+  /// 英文名称（清单 `nameEn`，缺省回退中文）
+  final String? nameEn;
+
+  final String subtitleZh;
+  final String? subtitleEn;
 
   /// 封面图（相对 assets/journeys/）
   final String coverImage;
@@ -176,13 +184,24 @@ class Journey {
 
   const Journey({
     required this.id,
-    required this.name,
-    required this.subtitle,
+    required String name,
+    this.nameEn,
+    required String subtitle,
+    this.subtitleEn,
     required this.coverImage,
     required this.isFree,
     required this.segments,
     required this.transition,
-  });
+  })  : nameZh = name,
+        subtitleZh = subtitle;
+
+  /// 按当前语言取名称（S.isEn 且有英文名时用英文，否则中文）
+  String get name =>
+      S.isEn && nameEn != null && nameEn!.isNotEmpty ? nameEn! : nameZh;
+
+  String get subtitle => S.isEn && subtitleEn != null && subtitleEn!.isNotEmpty
+      ? subtitleEn!
+      : subtitleZh;
 
   /// 是否免费线路
   ///
@@ -238,7 +257,9 @@ class Journey {
     return Journey(
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
+      nameEn: json['nameEn'] as String?,
       subtitle: json['subtitle'] as String? ?? '',
+      subtitleEn: json['subtitleEn'] as String?,
       coverImage: json['coverImage'] as String? ?? '',
       // ⚠️ 缺省为免费——见 isFree 的说明
       isFree: json['free'] as bool? ?? true,

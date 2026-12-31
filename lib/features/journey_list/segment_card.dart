@@ -10,6 +10,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/fx/journey_event.dart';
+import '../../core/i18n.dart';
 import '../../core/journey/segment.dart';
 import '../../core/storage/preferences.dart';
 import '../../ui/theme/app_theme.dart';
@@ -18,7 +19,7 @@ import '../../ui/widgets/status_badge.dart';
 
 /// 元信息：时长 + 事件统计（时长始终在最前）
 String segmentMetaLabel(Segment segment) {
-  final parts = <String>['${segment.durationMinutes} 分钟'];
+  final parts = <String>[S.minutes(segment.durationMinutes)];
   var tunnel = 0, station = 0, passing = 0;
   for (final e in segment.events) {
     switch (e.type) {
@@ -30,9 +31,9 @@ String segmentMetaLabel(Segment segment) {
         passing++;
     }
   }
-  if (tunnel > 0) parts.add('$tunnel 隧道');
-  if (station > 0) parts.add('$station 进站');
-  if (passing > 0) parts.add('$passing 会车');
+  if (tunnel > 0) parts.add(S.tunnels(tunnel));
+  if (station > 0) parts.add(S.stations(station));
+  if (passing > 0) parts.add(S.passings(passing));
   return parts.join(' · ');
 }
 
@@ -97,8 +98,7 @@ class SegmentCard extends StatelessWidget {
     return Semantics(
       button: true,
       selected: current,
-      label: '第 $index 段，${segment.name}，${segmentMetaLabel(segment)}'
-          '${locked ? '，未解锁' : ''}',
+      label: S.segmentA11y(index, segment.name, segmentMetaLabel(segment), locked),
       child: Material(
         color: current ? AppColors.currentRow : AppColors.surface,
         clipBehavior: Clip.antiAlias,
@@ -213,8 +213,7 @@ class SegmentCard extends StatelessWidget {
     return Semantics(
       button: true,
       selected: current,
-      label: '第 $index 段，${segment.name}，${segmentMetaLabel(segment)}'
-          '${locked ? '，未解锁' : ''}',
+      label: S.segmentA11y(index, segment.name, segmentMetaLabel(segment), locked),
       child: Material(
         color: current ? AppColors.currentCard : AppColors.surface,
         clipBehavior: Clip.antiAlias,
@@ -286,7 +285,7 @@ class SegmentCard extends StatelessWidget {
                     Text(
                       (narration != null && narration.isNotEmpty)
                           ? narration
-                          : '这段路途的风景',
+                          : S.narrationFallback,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

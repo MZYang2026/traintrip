@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../core/i18n.dart';
 import '../../core/journey/journey.dart';
 import '../../core/journey/segment.dart';
 import '../../core/storage/preferences.dart';
@@ -53,8 +54,8 @@ class ChapterSheet extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 12, 8, 6),
               child: Row(
                 children: [
-                  const Text(
-                    '路段',
+                  Text(
+                    S.segmentsWord,
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 16,
@@ -64,7 +65,7 @@ class ChapterSheet extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Text(
-                    '$completed/${segments.length} 已看完',
+                    S.chapterCount(completed, segments.length),
                     style: const TextStyle(
                       color: Colors.white38,
                       fontSize: 12,
@@ -75,7 +76,7 @@ class ChapterSheet extends StatelessWidget {
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close,
                         color: Colors.white54, size: 20),
-                    tooltip: '关闭',
+                    tooltip: S.close,
                   ),
                 ],
               ),
@@ -138,28 +139,28 @@ class _ChapterRow extends StatelessWidget {
 
     final String statusText;
     if (isCurrent) {
-      statusText = '已看 $pct%';
+      statusText = S.seenPct(pct);
     } else if (completed) {
-      statusText = '已看';
+      statusText = S.seenLabel;
     } else if (status == SegmentWatchStatus.watching) {
-      statusText = '观看中 $pct%';
+      statusText = S.watchingPct(pct);
     } else {
-      statusText = '未看';
+      statusText = S.unseenBadge;
     }
 
     final String actionLabel;
     final IconData actionIcon;
     if (isCurrent) {
-      actionLabel = '当前';
+      actionLabel = S.currentLabel;
       actionIcon = Icons.graphic_eq;
     } else if (completed) {
-      actionLabel = '再次观看';
+      actionLabel = S.watchAgain;
       actionIcon = Icons.replay;
     } else if (status == SegmentWatchStatus.watching) {
-      actionLabel = '继续';
+      actionLabel = S.resumeShort;
       actionIcon = Icons.play_arrow;
     } else {
-      actionLabel = '播放';
+      actionLabel = S.playShort;
       actionIcon = Icons.play_arrow;
     }
 
@@ -231,7 +232,7 @@ class _ChapterRow extends StatelessWidget {
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              '正在播放',
+                              S.nowPlaying,
                               style: TextStyle(
                                 color: primary,
                                 fontSize: 9,
@@ -264,7 +265,7 @@ class _ChapterRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      '${segment.durationMinutes} 分钟 · $statusText',
+                      '${S.minutes(segment.durationMinutes)} · $statusText',
                       style: const TextStyle(
                         color: Colors.white38,
                         fontSize: 11,

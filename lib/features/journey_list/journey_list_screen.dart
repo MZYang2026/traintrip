@@ -12,6 +12,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../core/i18n.dart';
 import '../../core/journey/journey.dart';
 import '../../core/storage/preferences.dart';
 import '../../main.dart' show prefsController, purchaseController;
@@ -70,7 +71,7 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
         _journeys = list;
         _loading = false;
         if (list.isEmpty) {
-          _error = '未加载到线路';
+          _error = S.noJourneys;
         } else {
           // 默认选中上次播放的线路；记忆失效（线路下架）时回退第一条
           final memoryId = prefsController.prefs.memory.journeyId;
@@ -98,7 +99,7 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '加载失败：$e';
+        _error = S.loadFailed(e);
       });
     }
   }
@@ -205,7 +206,7 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
                     final memory = prefsController.prefs.memory;
                     final journey = _displayed;
                     if (journey == null) {
-                      return _ErrorView(message: '未加载到线路', onRetry: _load);
+                      return _ErrorView(message: S.noJourneys, onRetry: _load);
                     }
                     final wide = isWideLayout(MediaQuery.sizeOf(context));
                     final completed = memory.completedCountFor(journey.id);
@@ -345,8 +346,8 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
                   children: [
-                    const Text(
-                      '路段',
+                    Text(
+                      S.segmentsWord,
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -356,7 +357,8 @@ class _JourneyListScreenState extends State<JourneyListScreen> {
                     ),
                     const Spacer(),
                     Text(
-                      '${segments.length} 个路段 · 共 ${journey.estimatedMinutes} 分钟',
+                      S.segmentsMinutesTotal(
+                          segments.length, journey.estimatedMinutes),
                       style: AppText.meta,
                     ),
                   ],
@@ -527,7 +529,7 @@ class _TopBar extends StatelessWidget {
         child: Row(
           children: [
             Text(
-              '哐当哐当',
+              S.brand,
               style: TextStyle(
                 fontSize: wide ? 16 : 14,
                 fontWeight: FontWeight.w300,
@@ -537,7 +539,7 @@ class _TopBar extends StatelessWidget {
             ),
             const Spacer(),
             Text(
-              '已看完 $completed / $total 段',
+              S.completedCount(completed, total),
               style: const TextStyle(
                 fontSize: 12,
                 color: AppColors.text3,
@@ -547,7 +549,7 @@ class _TopBar extends StatelessWidget {
             SizedBox(width: wide ? 16 : 14),
             Semantics(
               button: true,
-              label: '设置',
+              label: S.settings,
               child: InkResponse(
                 onTap: onSettings,
                 radius: 24,
@@ -606,7 +608,8 @@ class _JourneyHead extends StatelessWidget {
         ),
         SizedBox(height: wide ? 4 : 3),
         Text(
-          '${journey.segments.length} 个路段 · 约 ${journey.estimatedMinutes} 分钟',
+          S.segmentsAndMinutes(
+              journey.segments.length, journey.estimatedMinutes),
           style: wide ? AppText.meta.copyWith(fontSize: 13) : AppText.meta,
         ),
       ],
@@ -658,8 +661,8 @@ class _JourneySwitcher extends StatelessWidget {
       button: true,
       selected: selected,
       label: selected
-          ? '当前线路：${journey.name}'
-          : '切换到线路：${journey.name}',
+          ? S.currentJourneyLabel(journey.name)
+          : S.switchToJourney(journey.name),
       child: InkWell(
         onTap: selected ? null : () => onSelect(journey.id),
         borderRadius: BorderRadius.circular(999),
@@ -715,8 +718,8 @@ class _RouteProgressCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              const Text(
-                '全程进度',
+              Text(
+                S.overallProgress,
                 style: TextStyle(
                   fontSize: 12,
                   color: AppColors.text3,
@@ -734,7 +737,7 @@ class _RouteProgressCard extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    TextSpan(text: ' / ${segments.length} 段已看完'),
+                    TextSpan(text: S.doneOfSuffix(segments.length)),
                   ],
                 ),
                 style: const TextStyle(
@@ -795,7 +798,7 @@ class _ErrorView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          OutlinedButton(onPressed: onRetry, child: const Text('重试')),
+          OutlinedButton(onPressed: onRetry, child: Text(S.retry)),
         ],
       ),
     );
